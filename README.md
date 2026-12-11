@@ -2,6 +2,12 @@
 
 Automation for **Counterspell**, **Dispel Magic**, **Remove Curse**, **Lesser Restoration**, **Greater Restoration**, homebrew **Restoration** and **Identify** in Foundry VTT 14 Build 365 with D&D5e 5.3.3.
 
+## Version 0.5.16
+
+- Counterspell PLUS runs independently. Normal spell slots, Pact Magic and scrolls work without Spellcaster & Martial PLUS.
+- With Spellcaster & Martial PLUS 0.3.161 active, eligible Counterspell casts can use class resources. The GM sees the selected payment. The caster checks availability again and pays after approval. A lost payment source cancels resolution. Scroll inventory remains manual.
+- Closing or cancelling the form no longer triggers an empty resource warning. The other four workflows keep their existing resource handling.
+
 ## Version 0.5.15
 
 - Homebrew Remove Curse knowledge is declared only in the final GM form, independently for every curse. The player no longer receives a knowledge questionnaire.

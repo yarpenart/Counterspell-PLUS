@@ -3,7 +3,7 @@ import { getPrimaryGM, getSpecialMinimum, usesHomebrewProficiency } from "./util
 
 const JOURNAL_FLAG = "rulesReference";
 const PAGE_FLAG = "rulesPage";
-const CONTENT_VERSION = 9;
+const CONTENT_VERSION = 10;
 const JOURNAL_NAME = "Counterspell PLUS — Rules Reference";
 
 let refreshTimer = null;
@@ -50,7 +50,7 @@ function officialRules(config) {
         <h2>Counterspell</h2>
         <ol>
           <li><strong>Trigger and target.</strong> Use a reaction when you see a creature within 60 feet casting a spell.</li>
-          <li><strong>Choose the Counterspell level.</strong> Normal casting uses an available spell slot. Casting Counterspell from a spell scroll uses the selected scroll level and the scroll author's ability modifier; no character spell slot is consumed.</li>
+          <li><strong>Choose the Counterspell level.</strong> Normal casting uses an available spell slot or Pact Magic. With a compatible Spellcaster &amp; Martial PLUS active, you can also choose an eligible class resource such as Sorcery Points or Innate Arcanum. Casting Counterspell from a spell scroll uses the selected scroll level and the scroll author's ability modifier. The scroll uses no character spell slot.</li>
           <li><strong>Automatic interruption.</strong> If the Counterspell level is equal to or higher than the target spell level, the target spell is countered automatically.</li>
           <li><strong>Ability check.</strong> If the target spell is higher, roll against <code>DC 10 + target spell level</code>.</li>
         </ol>
@@ -131,7 +131,7 @@ function officialRules(config) {
         <ol>
           <li>The caster selects normal or scroll casting, spellcasting ability, casting level, roll mode, optional dice and disadvantage.</li>
           <li>The GM selects the target, enters hidden effect data and reviews every declaration.</li>
-          <li>A normal spell slot is consumed only after final GM approval. Scroll inventory is handled manually.</li>
+          <li>The selected resource is checked again and spent only after final GM approval. Scroll inventory is handled manually.</li>
           <li>Public, Private GM and Blind GM rolls are respected. Hidden values remain hidden, while the final success or failure is public.</li>
           <li>Natural 20 and natural 1 receive normal D&amp;D5e colors when visible, but they are not automatic success or failure unless the rule's total says so.</li>
         </ol>
@@ -175,6 +175,7 @@ function homebrewRules(config) {
 
       <section>
         <h2>Counterspell</h2>
+        <p>Choose an available spell slot or Pact Magic. If Spellcaster &amp; Martial PLUS offers additional class resources, the GM sees the selected payment before approval. A scroll spends no class resources.</p>
         <h3>Against a normal spell</h3>
         <p>Both sides roll. The original spell wins a tie, so Counterspell must have a <strong>strictly higher</strong> total.</p>
         <div class="csp-rules-formula"><strong>Counterspell:</strong> 1d20 + Counterspell level + ability modifier + caster proficiency + optional dice<br><strong>Original spell:</strong> 1d20 + spell level + ability modifier + normal proficiency + optional dice</div>

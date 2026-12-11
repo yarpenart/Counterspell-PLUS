@@ -14,6 +14,9 @@ async function world() {
       testUserPermission:user=>user.isGM || owners.includes(user.id),
       system:{abilities:{int:{mod:4}},attributes:{spellcasting:'int',prof:3},spells:{spell3:{value:3}}},
       async update(data) { a.system.spells.spell3.value=data['system.spells.spell3.value']; }};
+    // Initiators in this fixture own the caster. Target permissions use testUserPermission.
+    a.isOwner = true;
+    a.items.get = itemId => a.items.find(item => item.id === itemId);
     documents.set(a.uuid,a); return a;
   }
   const npc = actor('npc',[]), pc=actor('pc',['p1','p2']);

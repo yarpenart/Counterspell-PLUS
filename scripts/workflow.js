@@ -1,3 +1,4 @@
+import { consumeCounterspell } from "./counterspell-payment.js";
 import { resolveD20Options } from "./roll-traits.js";
 import { selectTargetParticipant } from "./participants.js";
 import { promptCasting } from "./casting-session.js";
@@ -163,17 +164,7 @@ async function handleSocket(message) {
   }
 }
 
-async function consumeCounterspellSlot(counter) {
-  if (counter.castingSource === "scroll") return;
-  const actor = getActorFromUuidSync(counter.actorUuid);
-  if (!actor) throw new Error(t("Notifications.ActorNotFound"));
 
-  const slot = actor.system?.spells?.[counter.slotKey];
-  const current = Number(slot?.value ?? 0);
-  if (current <= 0) throw new Error(t("Notifications.SlotUnavailable"));
-
-  await actor.update({ [`system.spells.${counter.slotKey}.value`]: current - 1 });
-}
 
 async function postRoll(roll, { actor, alias, flavor, rollMode }) {
   const messageData = {
@@ -406,6 +397,7 @@ async function startCounterspell(activity) {
       return;
     }
 
+    const declared = { ...counter };
     const review = await requestRemote("gm-review", gm.id, { counter, target });
     if (!review?.counter || !review?.target) {
       ui.notifications.info(t("Notifications.CancelledByGM"));
@@ -423,7 +415,7 @@ async function startCounterspell(activity) {
       return;
     }
 
-    await consumeCounterspellSlot(counter);
+    await consumeCounterspell(actor, item, declared, counter);
 
     if (ruleset === RULESETS.OFFICIAL_2014) {
       await resolveOfficial2014(counter, target);
@@ -448,6 +440,8 @@ export function initializeWorkflow() {
     return false;
   });
 
+  const mod = game.modules.get(MODULE_ID);
+  if (mod) (mod.api ??= {}).handlesActivity = isCounterspellActivity;
   game.counterspellPlus = {
     startFromActivity: startCounterspell,
     version: game.modules.get(MODULE_ID)?.version

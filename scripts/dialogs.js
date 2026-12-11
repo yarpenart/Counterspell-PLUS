@@ -1,3 +1,4 @@
+import { counterspellChoices } from "./counterspell-payment.js";
 import { rollTraitsFields, readRollTraits } from "./roll-traits.js";
 import { labelReviewSides } from "./review-labels.js";
 import { ownedTargetPicker } from "./participants.js";
@@ -10,7 +11,6 @@ import {
   getActorFromUuidSync,
   getDefaultAbility,
   getRollModeEntries,
-  getSlotChoices,
   normalizeBonusFormula,
   parseNumber,
   t,
@@ -45,7 +45,7 @@ function rollModeLabel(mode) {
 }
 
 async function waitForm({ title, content, confirmLabel = t("Dialog.Confirm"), width = 560, onRender }) {
-  return DialogV2.wait({
+  const result = await DialogV2.wait({
     window: { title },
     position: { width },
     classes: ["counterspell-plus-dialog"],
@@ -56,7 +56,7 @@ async function waitForm({ title, content, confirmLabel = t("Dialog.Confirm"), wi
         action: "cancel",
         label: t("Dialog.Cancel"),
         icon: "fa-solid fa-xmark",
-        callback: () => null
+        callback: () => false
       },
       {
         action: "confirm",
@@ -69,12 +69,13 @@ async function waitForm({ title, content, confirmLabel = t("Dialog.Confirm"), wi
     rejectClose: false,
     modal: false
   });
+  return result && typeof result === "object" ? result : null;
 }
 
 export async function promptCounterspeller(actor, item, ruleset) {
   const defaultAbility = getDefaultAbility(actor);
   const abilities = getAbilityEntries(actor, defaultAbility);
-  const slots = getSlotChoices(actor, item);
+  const slots = counterspellChoices(actor, item);
   const slotOptions = slots.length
     ? selectOptions(slots)
     : `<option value="">${t("Dialog.NoSlotsAvailable")}</option>`;
@@ -161,7 +162,7 @@ export async function promptCounterspeller(actor, item, ruleset) {
     confirmLabel: t("Dialog.SendToTarget"),
     onRender: activateAbjurerProficiency
   });
-  if (!result) return null;
+  if (!["spell", "scroll"].includes(result?.castingSource)) return null;
 
   const castingSource = String(result.castingSource) === "scroll" ? "scroll" : "spell";
   const selectedSlot = slots.find(slot => slot.key === result.slotKey);
@@ -337,6 +338,7 @@ export async function promptGMReview(counter, target) {
             <dt>${t("Dialog.AbilityModifier")}</dt><dd>${counter.abilityMod >= 0 ? "+" : ""}${counter.abilityMod}</dd>
             <dt>${t("Dialog.Proficiency")}</dt><dd>${counter.proficiency >= 0 ? "+" : ""}${counter.proficiency}</dd>
             <dt>${t("Dialog.SlotLevel")}</dt><dd>${counter.slotLevel}</dd>
+            ${counterUsesScroll ? "" : `<dt>${t("Dialog.CounterspellSlot")}</dt><dd>${escapeHTML(counter.slotLabel)}</dd>`}
             <dt>${t("Dialog.RollMode")}</dt><dd>${escapeHTML(rollModeLabel(counter.rollMode))}</dd>
           </dl>
         </div>
