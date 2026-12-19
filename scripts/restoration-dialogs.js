@@ -1,3 +1,4 @@
+import { formDialog, validLevel } from "./form-dialog.js";
 import { spellChoices } from "./counterspell-payment.js";
 import { MODULE_ID, RULESETS } from "./config.js";
 import {
@@ -26,7 +27,7 @@ import {
   restorationEffectNeedsCheck
 } from "./restoration-rules.js";
 
-const DialogV2 = foundry.applications.api.DialogV2;
+const waitForm = formDialog(640, "restoration-plus-dialog");
 const SPECIAL_TARGET_UNKNOWN = "special:unknown";
 
 function selectOptions(entries, valueKey = "key", labelKey = "label") {
@@ -89,33 +90,6 @@ function materialMarkup(material) {
       <br>
       <span>${t("Restoration.Dialog.MaterialInformational")}</span>
     </div>`;
-}
-
-async function waitForm({ title, content, confirmLabel = t("Dialog.Confirm"), width = 640, onRender }) {
-  return DialogV2.wait({
-    window: { title },
-    position: { width },
-    classes: ["counterspell-plus-dialog", "restoration-plus-dialog"],
-    content,
-    render: onRender,
-    buttons: [
-      {
-        action: "cancel",
-        label: t("Dialog.Cancel"),
-        icon: "fa-solid fa-xmark",
-        callback: () => null
-      },
-      {
-        action: "confirm",
-        label: confirmLabel,
-        icon: "fa-solid fa-check",
-        default: true,
-        callback: (_event, button) => new foundry.applications.ux.FormDataExtended(button.form).object
-      }
-    ],
-    rejectClose: false,
-    modal: false
-  });
 }
 
 export async function promptRestorer(actor, item, ruleset, activityType) {
@@ -193,9 +167,9 @@ export async function promptRestorer(actor, item, ruleset, activityType) {
     confirmLabel: t("Dialog.Continue"),
     onRender: activateAbjurerProficiency
   });
-  if (!result) return null;
-
-  const castingSource = String(result.castingSource) === "scroll" ? "scroll" : "spell";
+  if (!["spell", "scroll"].includes(result?.castingSource)) return null;
+  const { castingSource } = result;
+  if (castingSource === "scroll" && !validLevel(result.scrollLevel, minimumLevel)) return null;
   const selectedSlot = slots.find(slot => slot.key === result.slotKey);
   if (castingSource === "spell" && !selectedSlot) {
     ui.notifications.warn(t("Restoration.Notifications.NoSlots"));
@@ -283,9 +257,9 @@ export async function promptRestorationEffect(restorer) {
     confirmLabel: t("Dialog.SendToGM"),
     onRender
   });
-  if (!result) return null;
+  if (!effectIds.includes(result?.effectId)) return null;
 
-  const effectId = effectIds.includes(String(result.effectId)) ? String(result.effectId) : effectIds[0];
+  const { effectId } = result;
   return {
     effectId,
     effectName: effectLabel(effectId),
@@ -460,7 +434,7 @@ export async function promptGMRestorationReview(restorer, selection) {
     width: 760,
     onRender
   });
-  if (!result) return null;
+  if (!result?.targetUuid || !effectIds.includes(result.effectId)) return null;
 
   const targetChoice = String(result.targetUuid ?? "");
   const selectedTarget = targetOptions.find(entry => entry.key === targetChoice);
@@ -473,7 +447,7 @@ export async function promptGMRestorationReview(restorer, selection) {
     ui.notifications.error(t("Restoration.Notifications.TargetNotFound"));
     return null;
   }
-  const effectId = effectIds.includes(String(result.effectId)) ? String(result.effectId) : selection.effectId;
+  const { effectId } = result;
   const checkRequired = restorationEffectNeedsCheck(restorer.activityType, effectId);
   const requirementsApplicable = showRequirements && effectId === RESTORATION_EFFECTS.CURSE;
   const requirementsRollMode = ["publicroll", "gmroll"].includes(String(result.requirementsRollMode))

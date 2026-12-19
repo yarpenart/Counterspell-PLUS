@@ -2,6 +2,11 @@
 
 Automation for **Counterspell**, **Dispel Magic**, **Remove Curse**, **Lesser Restoration**, **Greater Restoration**, homebrew **Restoration** and **Identify** in Foundry VTT 14 Build 365 with D&D5e 5.3.3.
 
+## Version 0.5.19
+
+- All seven spells now require explicit form confirmation at each step. Cancelling or closing a participant, caster, target, effect or GM dialog stops the cast before payment, rolls and chat results.
+- Cancelling a caster form no longer warns that slots are missing. Restoration validates the chosen effect at both steps.
+
 ## Version 0.5.18
 
 - Install with Spellcaster & Martial PLUS 0.3.188 for Vessel Magic at every eligible spell level. All seven spells listed above use the same resource selection and validation. This includes Identify at level 1 and both applicable Restoration variants at level 2.

@@ -1,3 +1,4 @@
+import { formDialog, validLevel } from "./form-dialog.js";
 import { counterspellChoices } from "./counterspell-payment.js";
 import { rollTraitsFields, readRollTraits } from "./roll-traits.js";
 import { labelReviewSides } from "./review-labels.js";
@@ -18,7 +19,7 @@ import {
   usesHomebrewProficiency
 } from "./utils.js";
 
-const DialogV2 = foundry.applications.api.DialogV2;
+const waitForm = formDialog(560);
 
 function selectOptions(entries, valueKey = "key", labelKey = "label") {
   return entries.map(entry => {
@@ -42,34 +43,6 @@ function defaultRollMode() {
 
 function rollModeLabel(mode) {
   return getRollModeEntries(mode).find(entry => entry.key === mode)?.label ?? mode;
-}
-
-async function waitForm({ title, content, confirmLabel = t("Dialog.Confirm"), width = 560, onRender }) {
-  const result = await DialogV2.wait({
-    window: { title },
-    position: { width },
-    classes: ["counterspell-plus-dialog"],
-    content,
-    render: onRender,
-    buttons: [
-      {
-        action: "cancel",
-        label: t("Dialog.Cancel"),
-        icon: "fa-solid fa-xmark",
-        callback: () => false
-      },
-      {
-        action: "confirm",
-        label: confirmLabel,
-        icon: "fa-solid fa-check",
-        default: true,
-        callback: (event, button) => new foundry.applications.ux.FormDataExtended(button.form).object
-      }
-    ],
-    rejectClose: false,
-    modal: false
-  });
-  return result && typeof result === "object" ? result : null;
 }
 
 export async function promptCounterspeller(actor, item, ruleset) {
@@ -163,8 +136,8 @@ export async function promptCounterspeller(actor, item, ruleset) {
     onRender: activateAbjurerProficiency
   });
   if (!["spell", "scroll"].includes(result?.castingSource)) return null;
-
-  const castingSource = String(result.castingSource) === "scroll" ? "scroll" : "spell";
+  const { castingSource } = result;
+  if (castingSource === "scroll" && !validLevel(result.scrollLevel, 3)) return null;
   const selectedSlot = slots.find(slot => slot.key === result.slotKey);
   if (castingSource === "spell" && !selectedSlot) {
     ui.notifications.warn(t("Notifications.NoSlots"));
@@ -275,7 +248,7 @@ export async function promptTargetPlayer(target) {
       update();
     }
   });
-  if (!result) return null;
+  if (!result?.actorUuid || !validLevel(result.spellLevel)) return null;
 
   const selected = picker.read(result.actorUuid);
   if (!selected) return null;
@@ -415,7 +388,7 @@ export async function promptGMReview(counter, target) {
       labelReviewSides(dialog, "counterspell");
     }
   });
-  if (!result) return null;
+  if (!validLevel(result?.spellLevel)) return null;
 
   const reviewed = {
     ...target,

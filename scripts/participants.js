@@ -1,4 +1,7 @@
+import { formDialog } from "./form-dialog.js";
 import { escapeHTML, getPrimaryGM, normalizeName, t, tf } from "./utils.js";
+
+const waitForm = formDialog(620);
 
 export function ownsActor(actor, user = game.user) {
   return Boolean(actor && user && (user.isGM
@@ -79,9 +82,8 @@ export async function selectTargetParticipant({ specialKinds = ["unknown"] } = {
   const users = game.users.filter(user => user.active);
   const defaultUserId = getPrimaryGM()?.id ?? game.user.id;
   const choices = new Map(users.map(user => [user.id, [...participantEntries(user), ...specialEntries(specialKinds)]]));
-  const result = await foundry.applications.api.DialogV2.wait({
-    window: { title: t("Participants.ChooseRecipient") }, position: { width: 620 },
-    classes: ["counterspell-plus-dialog"], modal: false, rejectClose: false,
+  const result = await waitForm({
+    title: t("Participants.ChooseRecipient"),
     content: `<div class="csp-form"><p class="hint">${t("Participants.RecipientHint")}</p>
       <div class="form-group"><label>${t("Participants.Recipient")}</label><div class="form-fields">
         <select name="userId">${users.map(user => `<option value="${escapeHTML(user.id)}"${user.id === defaultUserId ? " selected" : ""}>${escapeHTML(user.name)}</option>`).join("")}</select>
@@ -91,7 +93,7 @@ export async function selectTargetParticipant({ specialKinds = ["unknown"] } = {
         <select name="actorUuid" data-csp-participant-actor size="6">${actorOptions(choices.get(defaultUserId) ?? [], "", true)}</select>
         <small data-csp-participant-count></small>
       </div></div><p class="hint">${t("Participants.PrivacyHint")}</p></div>`,
-    render: (_event, dialog) => {
+    onRender: (_event, dialog) => {
       const userSelect = dialog.element.querySelector('[name="userId"]');
       const actorSelect = dialog.element.querySelector('[data-csp-participant-actor]');
       const search = dialog.element.querySelector('[data-csp-participant-search]');
@@ -108,13 +110,9 @@ export async function selectTargetParticipant({ specialKinds = ["unknown"] } = {
       activateParticipantSearch(dialog, currentEntries, "", true);
       userSelect.addEventListener("change", changeUser);
     },
-    buttons: [
-      { action: "cancel", label: t("Dialog.Cancel"), callback: () => null },
-      { action: "confirm", label: t("Dialog.Continue"), default: true,
-        callback: (_event, button) => new foundry.applications.ux.FormDataExtended(button.form).object }
-    ]
+    confirmLabel: t("Dialog.Continue")
   });
-  if (!result) return null;
+  if (!result?.userId) return null;
   const user = users.find(user => user.id === result.userId && user.active);
   const actorUuid = String(result.actorUuid ?? "");
   if (!user || (actorUuid && !choices.get(user.id)?.some(entry => entry.key === actorUuid))) {
@@ -126,13 +124,12 @@ export async function selectTargetParticipant({ specialKinds = ["unknown"] } = {
 
 export async function promptTargetConfirmation(data) {
   const picker = ownedTargetPicker(data.actorUuid, { allowSpecial: true });
-  const result = await foundry.applications.api.DialogV2.wait({
-    window: { title: t("Participants.ConfirmTarget") }, position: { width: 620 },
-    classes: ["counterspell-plus-dialog"], modal: false, rejectClose: false,
+  const result = await waitForm({
+    title: t("Participants.ConfirmTarget"),
     content: `<div class="csp-form"><p>${escapeHTML(data.spellName ?? "")} ${escapeHTML(data.effectName ?? "")}</p>${picker.html}
       ${data.identify ? `<div class="form-group"><label>${t("Participants.ItemName")}</label><div class="form-fields"><input name="subjectName" type="text" value="${escapeHTML(data.subjectName ?? "")}" required></div></div>
       <div class="form-group"><label>${t("Participants.InventoryItem")}</label><div class="form-fields"><select name="subjectItemUuid"><option value="">${t("Identify.Dialog.ManualItem")}</option></select></div></div>` : ""}</div>`,
-    render: (event, dialog) => {
+    onRender: (event, dialog) => {
       picker.render(event, dialog);
       if (!data.identify) return;
       const actorSelect = dialog.element.querySelector('[name="actorUuid"]');
@@ -154,13 +151,9 @@ export async function promptTargetConfirmation(data) {
       name.addEventListener("input", () => { itemSelect.value = ""; });
       updateItems();
     },
-    buttons: [
-      { action: "cancel", label: t("Dialog.Cancel"), callback: () => null },
-      { action: "confirm", label: t("Dialog.SendToInitiator"), default: true,
-        callback: (_event, button) => new foundry.applications.ux.FormDataExtended(button.form).object }
-    ]
+    confirmLabel: t("Dialog.SendToInitiator")
   });
-  if (!result) return null;
+  if (!result?.actorUuid) return null;
   const entry = picker.read(result.actorUuid);
   if (!entry) return null;
   const subjectItem = data.identify ? Array.from(entry.actor?.items ?? []).find(item => item.uuid === result.subjectItemUuid && item.type !== "spell") : null;

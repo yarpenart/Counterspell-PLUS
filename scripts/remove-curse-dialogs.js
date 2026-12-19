@@ -1,3 +1,4 @@
+import { formDialog, validLevel } from "./form-dialog.js";
 import { spellChoices } from "./counterspell-payment.js";
 import { MODULE_ID, RULESETS } from "./config.js";
 import {
@@ -19,7 +20,7 @@ import {
   usesHomebrewProficiency
 } from "./utils.js";
 
-const DialogV2 = foundry.applications.api.DialogV2;
+const waitForm = formDialog(620, "remove-curse-plus-dialog");
 const SPECIAL_TARGET_UNKNOWN = "special:unknown";
 const SPECIAL_TARGET_OBJECT = "special:object";
 
@@ -76,33 +77,6 @@ function requirementsRollModeOptions(selected = "gmroll") {
     { key: "publicroll", label: t("Requirements.Dialog.ChatPublic"), selected: selected === "publicroll" },
     { key: "gmroll", label: t("Requirements.Dialog.ChatGMOnly"), selected: selected !== "publicroll" }
   ]);
-}
-
-async function waitForm({ title, content, confirmLabel = t("Dialog.Confirm"), width = 620, onRender }) {
-  return DialogV2.wait({
-    window: { title },
-    position: { width },
-    classes: ["counterspell-plus-dialog", "remove-curse-plus-dialog"],
-    content,
-    render: onRender,
-    buttons: [
-      {
-        action: "cancel",
-        label: t("Dialog.Cancel"),
-        icon: "fa-solid fa-xmark",
-        callback: () => null
-      },
-      {
-        action: "confirm",
-        label: confirmLabel,
-        icon: "fa-solid fa-check",
-        default: true,
-        callback: (event, button) => new foundry.applications.ux.FormDataExtended(button.form).object
-      }
-    ],
-    rejectClose: false,
-    modal: false
-  });
 }
 
 export async function promptCurseRemover(actor, item, ruleset) {
@@ -190,9 +164,9 @@ export async function promptCurseRemover(actor, item, ruleset) {
     confirmLabel: t("Dialog.SendToGM"),
     onRender: activateAbjurerProficiency
   });
-  if (!result) return null;
-
-  const castingSource = String(result.castingSource) === "scroll" ? "scroll" : "spell";
+  if (!["spell", "scroll"].includes(result?.castingSource)) return null;
+  const { castingSource } = result;
+  if (castingSource === "scroll" && !validLevel(result.scrollLevel, 3)) return null;
   const selectedSlot = slots.find(slot => slot.key === result.slotKey);
   if (castingSource === "spell" && !selectedSlot) {
     ui.notifications.warn(t("RemoveCurse.Notifications.NoSlots"));
@@ -283,7 +257,7 @@ export async function promptGMRemoveCurseSetup(remover) {
     confirmLabel: t("Dialog.Continue"),
     onRender: activateTargetSearch
   });
-  if (!result) return null;
+  if (!result?.targetUuid) return null;
 
   const targetChoice = String(result.targetUuid ?? "");
   const selectedTarget = targetOptions.find(entry => entry.key === targetChoice);
@@ -355,7 +329,7 @@ export async function promptGMRemoveCurseEffect(index, count, targetType = "acto
     content,
     confirmLabel: index + 1 === count ? t("Dialog.SendToGM") : t("Dialog.Continue")
   });
-  if (!result) return null;
+  if (!validLevel(result?.spellLevel)) return null;
 
   return {
     sourceType: "curse",
@@ -408,7 +382,7 @@ export async function promptCurseRemoverEffects(remover, setup) {
     confirmLabel: t("Dialog.SendToGM"),
     width: 680
   });
-  if (!result) return null;
+  if (!result || setup.effects.some((_, i) => !Object.hasOwn(result, `bonus${i}`))) return null;
 
   const effects = setup.effects.map((effect, index) => ({
     ...effect,
@@ -573,7 +547,7 @@ export async function promptGMRemoveCurseReview(remover, setup) {
     width: 760,
     onRender: activateAbjurerProficiency
   });
-  if (!result) return null;
+  if (!result || !setup.effects.length || setup.effects.some((_, i) => !validLevel(result[`level${i}`]))) return null;
 
   const reviewedEffects = setup.effects.map((effect, index) => ({
     ...effect,

@@ -1,3 +1,4 @@
+import { formDialog, validLevel } from "./form-dialog.js";
 import { spellChoices, allowsIdentifyRitual } from "./counterspell-payment.js";
 import { MODULE_ID, RULESETS } from "./config.js";
 import {
@@ -9,7 +10,7 @@ import {
   tf
 } from "./utils.js";
 
-const DialogV2 = foundry.applications.api.DialogV2;
+const waitForm = formDialog(680, "identify-plus-dialog");
 
 function selectOptions(entries, valueKey = "key", labelKey = "label") {
   return entries.map(entry => {
@@ -99,33 +100,6 @@ async function droppedItem(event) {
   const uuid = String(data.uuid ?? data.itemUuid ?? "");
   const document = uuid ? await fromUuid(uuid) : null;
   return document?.documentName === "Item" && document.type !== "spell" ? document : null;
-}
-
-async function waitForm({ title, content, confirmLabel = t("Dialog.Confirm"), width = 680, onRender }) {
-  return DialogV2.wait({
-    window: { title },
-    position: { width },
-    classes: ["counterspell-plus-dialog", "identify-plus-dialog"],
-    content,
-    render: onRender,
-    buttons: [
-      {
-        action: "cancel",
-        label: t("Dialog.Cancel"),
-        icon: "fa-solid fa-xmark",
-        callback: () => null
-      },
-      {
-        action: "confirm",
-        label: confirmLabel,
-        icon: "fa-solid fa-check",
-        default: true,
-        callback: (_event, button) => new foundry.applications.ux.FormDataExtended(button.form).object
-      }
-    ],
-    rejectClose: false,
-    modal: false
-  });
 }
 
 function activateCasterForm(entries) {
@@ -307,11 +281,9 @@ export async function promptIdentifier(actor, item, ruleset) {
     confirmLabel: t("Dialog.Continue"),
     onRender: activateCasterForm(entries)
   });
-  if (!result) return null;
-
-  const castingSource = ["spell", "scroll", "ritual"].includes(result.castingSource)
-    ? String(result.castingSource)
-    : defaultSource;
+  if (!["spell", "scroll", "ritual"].includes(result?.castingSource)) return null;
+  const { castingSource } = result;
+  if (castingSource === "scroll" && !validLevel(result.scrollLevel, minimumLevel)) return null;
   const selectedSlot = slots.find(slot => slot.key === result.slotKey);
   if ((castingSource === "spell" && !selectedSlot) || (castingSource === "ritual" && !ritual)) {
     ui.notifications.warn(t("Identify.Notifications.NoSlots"));
@@ -566,11 +538,11 @@ export async function promptGMIdentifyReview(identifier) {
     width: 760,
     onRender: activateGMItemPicker(entries, initialUuid)
   });
-  if (!result) return null;
+  if (typeof result?.finalItemName !== "string") return null;
 
   const actualItemUuid = String(result.actualItemUuid ?? "");
   const actualItem = actualItemUuid ? await fromUuid(actualItemUuid) : null;
-  const finalItemName = String(result.finalItemName ?? actualItem?.name ?? identifier.subjectName).trim();
+  const finalItemName = result.finalItemName.trim();
   if (!finalItemName) {
     ui.notifications.warn(t("Identify.Notifications.ItemRequired"));
     return null;

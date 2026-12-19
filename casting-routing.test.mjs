@@ -1,3 +1,4 @@
+import {submit, press, FormDataExtended} from "./tests/dialog-helper.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -50,10 +51,13 @@ async function world() {
       fromUuidSync:id=>documents.get(id),canvas:{tokens:{placeables:[]}},
       ui:{notifications:{warn:s=>trace.push([user.id,'warning',s]),error:s=>errors.push(s),info(){}}},
       ChatMessage:{getSpeaker:({actor})=>({actor:actor.id}),applyRollMode(){},async create(data){messages.push(data)}},
-      foundry:{utils:{escapeHTML:s=>String(s),randomID:()=>`r${++serial}`},applications:{api:{DialogV2:{async wait(config){
+      foundry:{utils:{escapeHTML:s=>String(s),randomID:()=>`r${++serial}`},applications:{ux:{FormDataExtended},api:{DialogV2:{async wait(config){
         trace.push([user.id,config.window.title,config.content]);
         assert.ok(answers.length,`Unexpected form for ${user.id}: ${config.window.title}`);
-        const answer=answers.shift(); return typeof answer==='function'?answer(config):answer;
+        const answer=answers.shift();
+        const fields=await (typeof answer==='function'?answer(config):answer);
+        if(fields==='cancel')return press(config,'cancel');
+        return fields==null ? fields : submit(config,fields);
       }}}}},
       Hooks:{on(){},once(){}},game:{user,users,actors,items:{contents:[]},modules:new Map([['counterspell-plus',{version:'0.5.9'}]]),
         settings:{get:(_module,key)=>settings[key],register:(_module,key,definition)=>registrations.set(key,definition)},i18n:{localize:k=>k,format:(k,data)=>`${k}:${JSON.stringify(data)}`},
@@ -177,7 +181,7 @@ test('remote caster forms are rejected even if requested by a GM',async()=>{
 
 for (const [kind,api] of [['remove-curse','startRemoveCurseFromActivity']]) test(`${kind}: original 0.5.6 caster and GM flow`,async()=>{
  const w=await world();w.item.name=kind;w.item.system.identifier=kind;
- w.gm.answers.push(counter,{targetUuid:'Actor.pc',effectCount:1,defenseRollMode:'blindroll'}, {spellName:'Curse',spellLevel:4,casterMod:4,casterProf:3}, {}, null);
+ w.gm.answers.push(counter,{targetUuid:'Actor.pc',effectCount:1,defenseRollMode:'blindroll'}, {spellName:'Curse',spellLevel:4,casterMod:4,casterProf:3}, {bonus0:''}, null);
  await w.gm.workflow[api]({item:w.item});assert.deepEqual(w.errors,[]);
  assert.ok(forms(w).every(x=>x[0]==='gm'));assert.equal(forms(w).length,5);
  assert.ok(!forms(w).some(x=>x[1].includes('Participants.')));
@@ -339,7 +343,7 @@ for(const special of ['special:unknown','special:object','Actor.pc']) test(`Disp
  const actor=w.pc,item=actor.items[0];item.name='Dispel Magic';item.system.identifier='dispel-magic';
  w.p1.answers.push({userId:'p2',actorUuid:special}, {...counter,traitsPresent:'1',disadvantage:true,abjurer:true,specialSpellcaster:true});
  w.gm.answers.push(config=>{
-  for(const key of ['Disadvantage','Abjurer','SpecialSpellcaster']) {assert.ok(config.content.includes('name="initiator'+key+'"'));assert.ok(config.content.includes('name="target0'+key+'"'));}return {};
+  for(const key of ['Disadvantage','Abjurer','SpecialSpellcaster']) {assert.ok(config.content.includes('name="initiator'+key+'"'));assert.ok(config.content.includes('name="target0'+key+'"'));}return {level0:4};
  });
  w.p2.answers.push(config=>{
   for(const key of ['disadvantage','abjurer','specialSpellcaster']) assert.ok(config.content.includes('name="'+key+'"'));
@@ -377,13 +381,13 @@ test('GM-initiated Dispel sends target-only form to player and final correction 
 
 test('Dispel target cannot submit a private GM actor and cancellation consumes no slot',async()=>{
  const w=await world();w.gm.answers.push(recipient,counter);
- w.p2.answers.push({actorUuid:'Actor.npc',sourceType:'spell',spellName:'Bless'});
+ w.p2.answers.push({actorUuid:'Actor.npc',sourceType:'spell',spellName:'Bless',spellLevel:1});
  await w.gm.workflow.startDispelFromActivity({item:w.item});assert.deepEqual(w.errors,[]);assert.equal(w.npc.system.spells.spell3.value,3);assert.equal(w.messages.length,0);
 });
 
 test('Dispel removes initial knowledge; final GM can mark effects independently',async()=>{
  const w=await world();w.settings.dispelRuleset='homebrew';
- w.gm.answers.push(recipient,config=>{assert.doesNotMatch(config.content,/name="knowsTargetSpell"/);return {...counter,effectCount:2};},config=>{assert.match(config.content,/name="known0"/);assert.match(config.content,/name="known1"/);return {known0:true};});
+ w.gm.answers.push(recipient,config=>{assert.doesNotMatch(config.content,/name="knowsTargetSpell"/);return {...counter,effectCount:2};},config=>{assert.match(config.content,/name="known0"/);assert.match(config.content,/name="known1"/);return {level0:4,level1:4,known0:true};});
  for(const name of ['Bless','Haste'])w.p2.answers.push({actorUuid:'Actor.pc',sourceType:'spell',spellName:name,spellLevel:4,casterMod:4,casterProf:3});
  await w.gm.workflow.startDispelFromActivity({item:w.item});assert.deepEqual(w.errors,[]);assert.deepEqual(forms(w).map(x=>x[0]),['gm','gm','p2','p2','gm']);
 });
@@ -430,10 +434,49 @@ test('Rules Journal refreshes both pages when the target bonus changes',async()=
 
 test('Official Dispel target bonuses change higher-level DCs but preserve automatic dispels',async()=>{
  const w=await world();w.settings.dispelTargetSpecialBonus=5;
- w.gm.answers.push(recipient,{...counter,effectCount:2}, {target0Abjurer:true,target0SpecialSpellcaster:true,target1Abjurer:true,target1SpecialSpellcaster:true});
+ w.gm.answers.push(recipient,{...counter,effectCount:2}, {level0:3,level1:4,target0Abjurer:true,target0SpecialSpellcaster:true,target1Abjurer:true,target1SpecialSpellcaster:true});
  for(const level of [3,4])w.p2.answers.push({actorUuid:'Actor.pc',sourceType:'spell',spellName:'Spell '+level,spellLevel:level,casterProf:3,traitsPresent:'1',abjurer:true,specialSpellcaster:true});
  await w.gm.workflow.startDispelFromActivity({item:w.item});assert.deepEqual(w.errors,[]);
  assert.equal(w.trace.filter(x=>x[1]==='roll').length,1);
  assert.ok(w.messages.some(m=>m.content?.includes('= <strong>22</strong>')));
  assert.ok(w.messages.some(m=>m.content?.includes('Dispel.Chat.Automatic')));
 });
+
+for (const kind of ['identify','dispel-magic','remove-curse']) {
+  test(kind+': remote GM Cancel ends the request without payment, roll, warning or result',async()=>{
+    const w=await world(),item=w.pc.items[0],payments=[];
+    item.name=kind;
+    item.system={identifier:kind,level:kind==='identify'?1:3};
+    for (const client of [w.p1,w.gm]) {
+      const api={version:1,options:()=>[{key:'v5',level:5,label:'Vessel Magic 5'}],
+        async pay(){payments.push(client.user.id);return true}};
+      client.context.game.modules.set('yarpenart-spellcaster-plus',{active:true,api:{counterspellPayments:api}});
+    }
+    const caster={...counter,slotKey:'sc1:v5',subjectName:'Unknown ring'};
+    if(kind==='dispel-magic'){
+      w.settings.dispelRuleset='homebrew';
+      w.p1.answers.push(recipient,caster);
+      w.p2.answers.push({...fireball,actorUuid:'special:unknown'});
+      w.gm.answers.push('cancel');
+      await w.p1.workflow.startDispelFromActivity({item});
+    } else if (kind==='remove-curse') {
+      w.settings.removeCurseRuleset='homebrew';
+      w.p1.answers.push(caster);
+      w.gm.answers.push({targetUuid:'special:unknown',effectCount:1,defenseRollMode:'gmroll'},
+        {spellName:'Curse',spellLevel:4,casterMod:4,casterProf:3},'cancel');
+      await w.p1.workflow.startRemoveCurseFromActivity({item});
+    } else {
+      w.p1.answers.push(caster);
+      w.gm.answers.push('cancel');
+      await w.p1.workflow.startIdentifyFromActivity({item});
+    }
+    assert.equal(forms(w).at(-1)[0],'gm');
+    assert.match(forms(w).at(-1)[2],/Vessel Magic 5/);
+    assert.deepEqual(w.gm.answers,[]);
+    assert.deepEqual(w.errors,[]);
+    assert.deepEqual(payments,[]);
+    assert.deepEqual(w.messages,[]);
+    assert.ok(!w.trace.some(x=>x[1]==='roll'||x[1]==='warning'));
+    assert.equal(w.pc.system.spells.spell3.value,3);
+  });
+}

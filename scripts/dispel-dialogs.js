@@ -1,3 +1,4 @@
+import { formDialog, validLevel } from "./form-dialog.js";
 import { spellChoices } from "./counterspell-payment.js";
 import { rollTraitsFields, readRollTraits } from "./roll-traits.js";
 import { labelReviewSides } from "./review-labels.js";
@@ -18,7 +19,7 @@ import {
   usesHomebrewProficiency
 } from "./utils.js";
 
-const DialogV2 = foundry.applications.api.DialogV2;
+const waitForm = formDialog(620, "dispel-plus-dialog");
 
 function selectOptions(entries, valueKey = "key", labelKey = "label") {
   return entries.map(entry => {
@@ -56,33 +57,6 @@ function sourceOptions(selected = "spell") {
     { key: "scroll", label: t("Dialog.Scroll") },
     { key: "glyph", label: t("Dialog.Glyph") }
   ].map(entry => `<option value="${entry.key}"${entry.key === selected ? " selected" : ""}>${escapeHTML(entry.label)}</option>`).join("");
-}
-
-async function waitForm({ title, content, confirmLabel = t("Dialog.Confirm"), width = 620, onRender }) {
-  return DialogV2.wait({
-    window: { title },
-    position: { width },
-    classes: ["counterspell-plus-dialog", "dispel-plus-dialog"],
-    content,
-    render: onRender,
-    buttons: [
-      {
-        action: "cancel",
-        label: t("Dialog.Cancel"),
-        icon: "fa-solid fa-xmark",
-        callback: () => null
-      },
-      {
-        action: "confirm",
-        label: confirmLabel,
-        icon: "fa-solid fa-check",
-        default: true,
-        callback: (event, button) => new foundry.applications.ux.FormDataExtended(button.form).object
-      }
-    ],
-    rejectClose: false,
-    modal: false
-  });
 }
 
 export async function promptDispeller(actor, item, ruleset) {
@@ -156,9 +130,9 @@ export async function promptDispeller(actor, item, ruleset) {
     confirmLabel: t("Dialog.SendToTarget"),
     onRender: activateAbjurerProficiency
   });
-  if (!result) return null;
-
-  const castingSource = String(result.castingSource) === "scroll" ? "scroll" : "spell";
+  if (!["spell", "scroll"].includes(result?.castingSource)) return null;
+  const { castingSource } = result;
+  if (castingSource === "scroll" && !validLevel(result.scrollLevel, 3)) return null;
   const selectedSlot = slots.find(slot => slot.key === result.slotKey);
   if (castingSource === "spell" && !selectedSlot) {
     ui.notifications.warn(t("Dispel.Notifications.NoSlots"));
@@ -246,7 +220,7 @@ export async function promptGMDispelEffect(index, count, targetType = "actor", p
     confirmLabel: index + 1 === count ? t("Dialog.SendToGM") : t("Dialog.Continue"),
     onRender: picker?.render
   });
-  if (!result) return null;
+  if (!validLevel(result?.spellLevel) || (picker && !result.actorUuid)) return null;
 
   const confirmed = picker ? picker.read(result.actorUuid) : null;
   if (picker && !confirmed) return null;
@@ -374,7 +348,7 @@ export async function promptGMDispelReview(dispeller, setup) {
       labelReviewSides(dialog, "dispel");
     }
   });
-  if (!result) return null;
+  if (!result || !setup.effects.length || setup.effects.some((_, i) => !validLevel(result[`level${i}`]))) return null;
 
   const reviewedEffects = setup.effects.map((effect, index) => ({
     ...effect,

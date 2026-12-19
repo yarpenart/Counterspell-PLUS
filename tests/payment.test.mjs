@@ -1,3 +1,4 @@
+import {submit, press, FormDataExtended} from "./dialog-helper.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
@@ -8,7 +9,7 @@ let answer;
 globalThis.Hooks = { once:(key,fn)=>once[key]=fn, on:(name,fn)=>handlers.push(name) };
 globalThis.ui = { notifications:{ warn:value=>warnings.push(value) } };
 globalThis.CONFIG = { DND5E:{abilities:{}} };
-globalThis.foundry = { utils:{escapeHTML:String}, applications:{api:{DialogV2:{wait:async o=>answer(o)}}} };
+globalThis.foundry = { utils:{escapeHTML:String}, applications:{ux:{FormDataExtended},api:{DialogV2:{wait:async o=>answer(o)}}} };
 globalThis.game = { system:{id:"dnd5e"}, user:{id:"player",isGM:false},
   modules:new Map([[own,{active:true}]]), socket:{on(){}},
   settings:{register(){},get:(_,k)=>k==="enabled"}, i18n:{localize:k=>k,format:k=>k} };
@@ -93,12 +94,12 @@ test("scroll supports GM level correction without spending any slot",async()=>{
 });
 test("cancel, close and empty dialog do not trigger no-slots warning",async()=>{
   const {actor,item} = setup();
-  for(const action of [o=>o.buttons[0].callback(),()=>null,()=>"cancel",()=>({})]) {
+  for(const action of [o=>press(o,"cancel"),()=>null,()=>"cancel",()=>({})]) {
     answer = action;
     assert.equal(await promptCounterspeller(actor,item,"official2014"),null);
   }
   assert.deepEqual(warnings,[]);
-  answer=()=>({castingSource:"spell",slotKey:"spell3",ability:"int"});
+  answer=o=>submit(o,{castingSource:"spell",slotKey:"spell3",ability:"int"});
   assert.equal((await promptCounterspeller(actor,item,"official2014")).slotLevel,3);
   assert.equal(actor.system.spells.spell3.value,1);
 });

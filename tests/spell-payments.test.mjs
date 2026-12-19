@@ -1,3 +1,4 @@
+import {submit, press, FormDataExtended} from "./dialog-helper.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {spellChoices,consumeSpellPayment} from "../scripts/counterspell-payment.js";
@@ -16,7 +17,7 @@ globalThis.CONFIG={DND5E:{abilities:{}}};
 globalThis.game={system:{id:"dnd5e"},user:gm,users,items:{contents:[]},actors:{contents:[]},
   modules:new Map([[own,{active:true}]]),settings:{get:(_,key)=>settings.get(key)??(key.endsWith("Names")?"":"")},
   i18n:{localize:k=>k,format:(k,d)=>k+" "+JSON.stringify(d)},socket:{on:(_,cb)=>callbacks.push(cb),emit(){}}};
-globalThis.foundry={utils:{escapeHTML:String,randomID:()=>String(++seq)},applications:{api:{DialogV2:{wait:o=>respond(o)}}}};
+globalThis.foundry={utils:{escapeHTML:String,randomID:()=>String(++seq)},applications:{ux:{FormDataExtended},api:{DialogV2:{wait:o=>respond(o)}}}};
 globalThis.ChatMessage={getSpeaker:()=>({}),create:async d=>posts.push(d)};
 globalThis.fromUuidSync=uuid=>uuid===liveActor?.uuid?liveActor:null;
 const {promptCounterspeller}=await import("../scripts/dialogs.js");
@@ -26,7 +27,15 @@ const {promptCurseRemover}=await import("../scripts/remove-curse-dialogs.js");
 const {promptRestorer}=await import("../scripts/restoration-dialogs.js");
 const {initializeWorkflow}=await import("../scripts/workflow.js");
 const {initializeIdentifyWorkflow}=await import("../scripts/identify-workflow.js");
-initializeWorkflow();initializeIdentifyWorkflow();
+const {initializeDispelWorkflow}=await import("../scripts/dispel-workflow.js");
+const {initializeRemoveCurseWorkflow}=await import("../scripts/remove-curse-workflow.js");
+const {initializeRestorationWorkflow}=await import("../scripts/restoration-workflow.js");
+const {promptTargetConfirmation}=await import("../scripts/participants.js");
+initializeWorkflow();
+initializeDispelWorkflow();
+initializeRemoveCurseWorkflow();
+initializeRestorationWorkflow();
+initializeIdentifyWorkflow();
 const prompts=[
   ["counterspell","counterspell",3,promptCounterspeller,"enabled"],
   ["dispel","dispel-magic",3,promptDispeller,"dispelEnabled"],
@@ -71,7 +80,7 @@ for(const row of prompts){
     if (kind==="restoration" && rules!=="homebrew" || ["lesser","greater"].includes(kind) && rules!=="official2014")continue;
     test(kind+" "+rules+": actual dialog, payment after review, cancellation and scroll",async()=>{
       const {form,pool,spells,open,pay}=setup(...row);
-      respond=o=>{assert.match(o.content,/value="sc1:v5"[^>]*>Vessel Magic 5/);return form()};
+      respond=o=>{assert.match(o.content,/value="sc1:v5"[^>]*>Vessel Magic 5/);return submit(o,form())};
       const d=await open(rules);
       assert.equal(d.slotLevel??d.castLevel,5);
       assert.equal(d.slotLabel,"Vessel Magic 5");
@@ -80,7 +89,7 @@ for(const row of prompts){
       assert.equal(pool.value,3);
       assert.equal(spells.spell5.value,1);assert.equal(spells.pact.value,1);
       respond=()=>null;assert.equal(await open(rules),null);
-      respond=()=>form("scroll");
+      respond=o=>submit(o,form("scroll"));
       const scroll=await open(rules);assert.equal(scroll.slotKey,null);await pay(scroll);
       assert.equal(pool.value,3);
       assert.deepEqual(errors,[]);
@@ -88,7 +97,7 @@ for(const row of prompts){
   }
   test(kind+": stale pool, changed source, wrong tier, no cross-pool fallback",async()=>{
     const {form,pool,open,pay,spells,actor,item}=setup(...row);
-    respond=()=>form();const d=await open();
+    respond=o=>submit(o,form());const d=await open();
     for(const delta of [{actorUuid:"Actor.other"},{slotKey:"pact"},{castingSource:"scroll"},
       {[kind==="identify"?"castLevel":"slotLevel"]:6},{[kind==="identify"?"spellUuid":"itemUuid"]:"other"}]){
       await assert.rejects(pay(d,{...d,...delta}),/SlotUnavailable/);
@@ -105,7 +114,7 @@ for(const row of prompts){
     const {form,open,pay,pool,spells}=setup(...row);
     game.modules.delete(other);
     for(const key of ["spell5","pact"]){
-      respond=()=>form("spell",key);
+      respond=o=>submit(o,form("spell",key));
       const d=await open();assert.equal(d.slotKey,key);
       await pay(d);assert.equal(spells[key].value,0);
       await assert.rejects(pay(d),/SlotUnavailable/);
@@ -118,7 +127,7 @@ const identify=prompts.find(([k])=>k==="identify");
 test("Identify ritual works on an empty pool but not on an unprepared daily copy",async()=>{
   const {pool,open,pay,form,api}=setup(...identify);
   pool.value=0;
-  respond=()=>form("ritual");
+  respond=o=>submit(o,form("ritual"));
   const ritual=await open();
   assert.equal(ritual.castLevel,1);assert.equal(ritual.slotKey,null);
   await pay(ritual);assert.equal(pool.value,0);
@@ -135,9 +144,9 @@ test("Identify through the real review workflow charges only after approval and 
     let calls=0;
     respond=o=>{
       assert.equal(pool.value,value);
-      if(!calls++)return form(mode);
+      if(!calls++)return submit(o,form(mode));
       if(mode==="spell")assert.match(o.content,/Vessel Magic 5/);
-      return approve?{finalItemName:"Ring"}:null;
+      return approve?submit(o,{finalItemName:"Ring"}):null;
     };
     await run({item});
     assert.deepEqual(errors,[]);
@@ -149,10 +158,10 @@ test("Identify through the real review workflow charges only after approval and 
 
 test("Player to GM Identify checks owner, selected source and actual spell",async()=>{
   const {pool,open,form,actor}=setup(...identify);
-  respond=()=>form();
+  respond=o=>submit(o,form());
   const declaration={...await open(),userId:"P"};
   const review=callbacks.at(-1);
-  respond=()=>({finalItemName:"Ring"});
+  respond=o=>submit(o,{finalItemName:"Ring"});
   await review({type:"identify-gm-review",recipientId:gm.id,senderId:"P",requestId:"s1",payload:{identifier:declaration}});
   assert.equal(pool.value,3);
   assert.deepEqual(posts[0].whisper,["GM","P"]);
@@ -163,4 +172,118 @@ test("Player to GM Identify checks owner, selected source and actual spell",asyn
     await review({type:"identify-gm-review",recipientId:gm.id,senderId:"P",requestId:"s2",payload:{identifier:declaration}});
   } finally {console.error=original}
   assert.equal(pool.value,3);assert.equal(posts.length,1);assert.equal(errors.length,1);
+});
+
+const dismissals = {
+  Cancel: o => press(o, "cancel"),
+  action: () => "cancel",
+  close: () => null,
+  escape: () => undefined,
+  false: () => false,
+  unconfirmed: () => true,
+  empty: o => submit(o, {}),
+  invalid: o => submit(o, {finalItemName:"Ring",spellLevel:1}, false),
+  stale: () => ({castingSource:"spell",slotKey:"sc1:v5",userId:"GM",actorUuid:"special:unknown",
+    targetUuid:"special:unknown",effectId:"disease",finalItemName:"Ring",spellLevel:1,level0:1})
+};
+
+function route(kind, form, rules) {
+  const api = game.counterspellPlus;
+  const participant = {userId:"GM",actorUuid:"special:unknown"};
+  const target = {actorUuid:"special:unknown", spellName:"QA", spellLevel:"1", sourceType:"spell",
+    rollMode:"gmroll", defenseRollMode:"gmroll", ability:"cha"};
+  const review = {level0:"1",name0:"QA",mod0:"0",prof0:"2"};
+  switch (kind) {
+    case "counterspell":
+      return [api.startFromActivity, [participant,form(),target,{spellLevel:"1",spellName:"QA"}]];
+    case "dispel":
+      return [api.startDispelFromActivity, [participant,form(),target,review]];
+    case "removeCurse":
+      return [api.startRemoveCurseFromActivity, [form(),{targetUuid:"special:unknown",effectCount:1,
+        defenseRollMode:"gmroll"},target,...(rules==="official2014"?[{bonus0:""}]:[]),review]];
+    case "identify":
+      return [api.startIdentifyFromActivity, [form(),{finalItemName:"Ring"}]];
+    default: {
+      const effectId = kind === "lesser" ? "disease" : "petrified";
+      return [api.startRestorationFromActivity, [form(),{effectId},{targetUuid:"special:unknown",effectId}]];
+    }
+  }
+}
+
+function flowSetup(row, rules) {
+  const state = setup(...row);
+  for (const key of ["ruleset","dispelRuleset","removeCurseRuleset","identifyRuleset"]) settings.set(key,rules);
+  game.actors = [state.actor];
+  game.actors.contents = [state.actor];
+  globalThis.canvas = {tokens:{placeables:[]}};
+  const [run, steps] = route(row[0],state.form,rules);
+  return {...state,steps,cast:()=>run({item:state.item})};
+}
+
+for (const row of prompts) {
+  const [kind] = row;
+  for (const rules of ["official2014","homebrew"]) {
+    if (kind==="restoration" && rules!=="homebrew" || ["lesser","greater"].includes(kind) && rules!=="official2014") continue;
+    test(kind+" "+rules+": dismiss at each step without payment, roll, result or warning", async () => {
+      const {steps,pool,cast,spells} = flowSetup(row,rules);
+      let rolls = 0;
+      CONFIG.Dice = {D20Roll:class {constructor(){rolls++}}};
+      for (let stop = 0; stop < steps.length; stop++) {
+        for (const [label, dismiss] of Object.entries(dismissals)) {
+          let count = 0;
+          respond = o => {
+            const index = count++;
+            assert.equal(o.rejectClose,false);
+            if (index >= stop) return dismiss(o);
+            return submit(o,steps[index]);
+          };
+          await cast();
+          const context = label+" at step "+stop;
+          assert.equal(count,stop+1,context);
+          assert.deepEqual([pool.value,spells.spell5.value,spells.pact.value,rolls,posts.length],[4,1,1,0,0],context);
+          assert.deepEqual([...warnings,...errors],[],context);
+        }
+      }
+    });
+    if (rules==="official2014" || kind==="restoration") {
+      test(kind+": fully confirmed workflow spends exactly once", async () => {
+        const {steps,pool,cast} = flowSetup(row,rules);
+        let count = 0;
+        respond = o => submit(o,steps[count++]);
+        await cast();
+        assert.deepEqual([...warnings,...errors],[]);
+        assert.equal(count,steps.length);
+        assert.equal(pool.value,3);
+        assert.ok(posts.length);
+      });
+    }
+  }
+}
+
+test("A participant can dismiss the optional target confirmation silently", async () => {
+  flowSetup(identify,"official2014");
+  for (const dismiss of Object.values(dismissals)) {
+    respond = dismiss;
+    assert.equal(await promptTargetConfirmation({identify:true}),null);
+  }
+  assert.deepEqual([...warnings,...errors],[]);
+});
+
+test("Restoration refuses an unknown or missing effect on either screen", async () => {
+  for (const row of prompts.slice(4)) {
+    const {steps,cast,pool} = flowSetup(row,"official2014");
+    for (const stop of [1,2]) {
+      for (const effectId of [undefined,"unsupported"]) {
+        let count = 0;
+        respond = o => {
+          const index = count++;
+          return submit(o,index === stop ? {...steps[index],known:true,effectId} : steps[index]);
+        };
+        await cast();
+        assert.equal(count,stop+1);
+        assert.deepEqual([pool.value,posts.length],[4,0]);
+        assert.deepEqual([...warnings,...errors],[]);
+      }
+    }
+  }
 });
