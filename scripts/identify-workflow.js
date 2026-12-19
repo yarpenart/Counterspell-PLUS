@@ -1,3 +1,5 @@
+import { consumeSpellPayment } from "./counterspell-payment.js";
+import { ownsActor } from "./participants.js";
 import { MODULE_ID, RULESETS, SOCKET_NAME } from "./config.js";
 import { promptGMIdentifyReview, promptIdentifier } from "./identify-dialogs.js";
 import {
@@ -77,8 +79,16 @@ async function handleSocket(message) {
   try {
     let result = null;
     if (message.type === "identify-gm-review" && game.user.isGM) {
-      const review = await promptGMIdentifyReview(message.payload.identifier);
+      const declared = message.payload?.identifier;
+      const sender = game.users.get(message.senderId);
+      const actor = getActorFromUuidSync(declared?.actorUuid);
+      const item = actor?.items.find(i => i.uuid === declared?.spellUuid);
+      if (!sender?.active || sender.id !== declared?.userId || !ownsActor(actor, sender) ||
+          !item || !isIdentifyActivity({item})) throw new Error(t("Identify.Notifications.ActorNotFound"));
+      const review = await promptGMIdentifyReview({ ...declared });
       if (review) {
+        if (!sender.active || !ownsActor(actor, sender)) throw new Error(t("Identify.Notifications.ActorNotFound"));
+        await consumeSpellPayment(actor, item, declared, review, "identify");
         await completeIdentification(review);
         result = { approved: true };
       }
@@ -89,16 +99,6 @@ async function handleSocket(message) {
     ui.notifications.error(error?.message || t("Identify.Notifications.GenericError"));
     await answerRequest(message, null);
   }
-}
-
-async function consumeIdentifySlot(identifier) {
-  if (identifier.castingSource !== "spell") return;
-  const actor = getActorFromUuidSync(identifier.actorUuid);
-  if (!actor) throw new Error(t("Identify.Notifications.ActorNotFound"));
-  const slot = actor.system?.spells?.[identifier.slotKey];
-  const current = Number(slot?.value ?? 0);
-  if (current <= 0) throw new Error(t("Identify.Notifications.SlotUnavailable"));
-  await actor.update({ [`system.spells.${identifier.slotKey}.value`]: current - 1 });
 }
 
 function privateRecipients(identifier) {
@@ -199,7 +199,6 @@ async function openRiskSave(identifier) {
 }
 
 async function completeIdentification(identifier) {
-  await consumeIdentifySlot(identifier);
   await openRiskSave(identifier);
   await postIdentificationResult(identifier);
 }
@@ -250,6 +249,5 @@ export function initializeIdentifyWorkflow() {
 
   game.counterspellPlus = game.counterspellPlus ?? {};
   game.counterspellPlus.startIdentifyFromActivity = startIdentify;
-  game.counterspellPlus.version = "0.5.2";
   debug("Ready");
 }

@@ -1,8 +1,8 @@
+import { spellChoices, allowsIdentifyRitual } from "./counterspell-payment.js";
 import { MODULE_ID, RULESETS } from "./config.js";
 import {
   escapeHTML,
   getRollModeEntries,
-  getSlotChoices,
   normalizeName,
   parseNumber,
   t,
@@ -228,11 +228,12 @@ function activateCasterForm(entries) {
 export async function promptIdentifier(actor, item, ruleset) {
   const homebrew = ruleset === RULESETS.HOMEBREW;
   const entries = inventoryItems(actor);
-  const slots = getSlotChoices(actor, item);
+  const slots = spellChoices(actor, item, "identify");
   const slotOptions = slots.length
     ? selectOptions(slots)
     : `<option value="">${t("Dialog.NoSlotsAvailable")}</option>`;
-  const defaultSource = slots.length ? "spell" : "ritual";
+  const ritual = allowsIdentifyRitual(item);
+  const defaultSource = slots.length ? "spell" : ritual ? "ritual" : "scroll";
   const minimumLevel = Math.max(1, Number(item.system?.level ?? 1));
   const initialInventory = [
     `<option value="">${t("Identify.Dialog.ManualItem")}</option>`,
@@ -255,8 +256,8 @@ export async function promptIdentifier(actor, item, ruleset) {
         <label>${t("Dialog.CastingMethod")}</label>
         <div class="form-fields"><select name="castingSource" data-csp-identify-source>
           <option value="spell"${defaultSource === "spell" ? " selected" : ""}>${t("Dialog.CastNormally")}</option>
-          <option value="scroll">${t("Dialog.CastFromScroll")}</option>
-          <option value="ritual"${defaultSource === "ritual" ? " selected" : ""}>${t("Identify.Dialog.CastAsRitual")}</option>
+          <option value="scroll"${defaultSource === "scroll" ? " selected" : ""}>${t("Dialog.CastFromScroll")}</option>
+          <option value="ritual"${ritual ? "" : " disabled"}${defaultSource === "ritual" ? " selected" : ""}>${t("Identify.Dialog.CastAsRitual")}</option>
         </select></div>
       </div>
       <div class="form-group">
@@ -312,7 +313,7 @@ export async function promptIdentifier(actor, item, ruleset) {
     ? String(result.castingSource)
     : defaultSource;
   const selectedSlot = slots.find(slot => slot.key === result.slotKey);
-  if (castingSource === "spell" && !selectedSlot) {
+  if ((castingSource === "spell" && !selectedSlot) || (castingSource === "ritual" && !ritual)) {
     ui.notifications.warn(t("Identify.Notifications.NoSlots"));
     return null;
   }
@@ -337,6 +338,7 @@ export async function promptIdentifier(actor, item, ruleset) {
     userId: game.user.id,
     castingSource,
     slotKey: castingSource === "spell" ? selectedSlot.key : null,
+    slotLabel: castingSource === "spell" ? selectedSlot.label : null,
     castLevel,
     subjectItemUuid: String(result.subjectItemUuid ?? ""),
     subjectName,
@@ -510,6 +512,7 @@ export async function promptGMIdentifyReview(identifier) {
       <div class="csp-identify-cast-summary">
         <span>${tf("Identify.Dialog.CastLevelSummary", { level: identifier.castLevel })}</span>
         <span>${t(`Identify.Dialog.Source.${identifier.castingSource}`)}</span>
+        ${identifier.slotLabel ? `<span>${escapeHTML(identifier.slotLabel)}</span>` : ""}
       </div>
       <div class="form-group stacked">
         <label>${t("Identify.Dialog.WorldSearch")}</label>

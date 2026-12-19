@@ -1,3 +1,4 @@
+import { spellChoices } from "./counterspell-payment.js";
 import { MODULE_ID, RULESETS } from "./config.js";
 import {
   activateAbjurerProficiency,
@@ -49,39 +50,6 @@ function levelOptions(selected, minimum = 0) {
   return Array.from({ length: 10 - minimum }, (_, index) => index + minimum)
     .map(level => `<option value="${level}"${level === Number(selected) ? " selected" : ""}>${level}</option>`)
     .join("");
-}
-
-function getRestorationSlotChoices(actor, item) {
-  const minimumLevel = Math.max(1, Number(item?.system?.level ?? 2));
-  const choices = [];
-  for (let level = minimumLevel; level <= 9; level += 1) {
-    const key = `spell${level}`;
-    const value = Number(actor?.system?.spells?.[key]?.value ?? 0);
-    choices.push({
-      key,
-      level,
-      value,
-      label: tf("Restoration.Dialog.SlotStandard", { level, value }),
-      selected: false
-    });
-  }
-
-  const pact = actor?.system?.spells?.pact;
-  const pactLevel = Number(pact?.level ?? 0);
-  if (pactLevel >= minimumLevel) {
-    const value = Number(pact?.value ?? 0);
-    choices.push({
-      key: "pact",
-      level: pactLevel,
-      value,
-      label: tf("Restoration.Dialog.SlotPact", { level: pactLevel, value }),
-      selected: false
-    });
-  }
-
-  const defaultChoice = choices.find(choice => choice.value > 0) ?? choices[0];
-  if (defaultChoice) defaultChoice.selected = true;
-  return choices;
 }
 
 function defaultRollMode() {
@@ -154,7 +122,7 @@ export async function promptRestorer(actor, item, ruleset, activityType) {
   const homebrew = ruleset === RULESETS.HOMEBREW;
   const defaultAbility = getDefaultAbility(actor);
   const abilities = getAbilityEntries(actor, defaultAbility);
-  const slots = getRestorationSlotChoices(actor, item);
+  const slots = spellChoices(actor, item, activityType);
   const slotOptions = slots.length
     ? selectOptions(slots)
     : `<option value="">${t("Dialog.NoSlotsAvailable")}</option>`;
@@ -233,7 +201,7 @@ export async function promptRestorer(actor, item, ruleset, activityType) {
     ui.notifications.warn(t("Restoration.Notifications.NoSlots"));
     return null;
   }
-  if (castingSource === "spell" && selectedSlot.value <= 0) {
+  if (castingSource === "spell" && selectedSlot.value === 0) {
     ui.notifications.warn(tf("Restoration.Notifications.NoSlotAtLevel", { level: selectedSlot.level }));
     return null;
   }

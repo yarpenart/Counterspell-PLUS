@@ -3,7 +3,8 @@ import { getPrimaryGM, getSpecialMinimum, usesHomebrewProficiency } from "./util
 
 const JOURNAL_FLAG = "rulesReference";
 const PAGE_FLAG = "rulesPage";
-const CONTENT_VERSION = 10;
+const CONTENT_VERSION = 11;
+const castingResources = `<div class="csp-rules-note"><strong>Choosing a resource.</strong> For normal casting, choose an available spell slot, Pact Magic or an eligible class resource from Spellcaster &amp; Martial PLUS. For example, a Vessel can cast Identify with one Vessel Magic slot at its current level. The GM sees your choice. After approval, the module checks that same resource again. If it is unavailable, the cast stops. Cancelling, casting from a scroll or casting Identify as a ritual spends no slot or points.</div>`;
 const JOURNAL_NAME = "Counterspell PLUS — Rules Reference";
 
 let refreshTimer = null;
@@ -44,6 +45,7 @@ function officialRules(config) {
   return `
     <article class="counterspell-plus-rules">
       <h1>Official 2014 Rules</h1>
+      ${castingResources}
       <p class="csp-rules-lead">A player-facing quick reference for Counterspell, Dispel Magic, Remove Curse, Lesser Restoration, Greater Restoration and Identify. The resolution notes below describe the <strong>Official D&amp;D 2014</strong> mode available in Counterspell PLUS.</p>
 
       <section>
@@ -117,7 +119,7 @@ function officialRules(config) {
         <ul>
           <li>The caster may select an item from their inventory, type any name, or drop an Item document into the selection field.</li>
           <li>The GM confirms the submitted name or links it to an actual World Item or an item embedded in any actor. The GM may also keep a manual name for a homebrew item that does not yet exist as a document.</li>
-          <li>Identify may be cast normally, from a scroll, or as a ritual. Normal casting consumes the approved spell slot; scroll inventory and material components remain manual.</li>
+          <li>Identify may be cast normally, from a scroll, or as a ritual. Normal casting consumes the approved resource. Track scrolls and material components manually.</li>
           <li>The informational material component is a pearl worth at least 100 gp and an owl feather.</li>
           <li>Official 2014 Identify requires no saving throw. The GM approves the identification and chooses the exact description revealed to the caster.</li>
           <li>If the linked Item has no stored description, the GM may instead confirm that it is a mundane item with no additional effects. That confirmation is sent as the identification result.</li>
@@ -155,6 +157,7 @@ function homebrewRules(config) {
 
       <section>
         <h2>Shared caster rules</h2>
+        ${castingResources}
         <table>
           <thead><tr><th>World option</th><th>Current value</th></tr></thead>
           <tbody>
@@ -308,7 +311,7 @@ function homebrewRules(config) {
           <li>With Stat Shift 0.3.0 or newer, either outcome may also change skills, tools, saves, attacks, advantage or disadvantage, senses, speed, AC, maximum HP and spell slots. Each modifier may include an optional situational note.</li>
           <li>Identify risk effects use Foundry's <code>scroll-bound-blue-red.webp</code> icon by default.</li>
           <li>The risk saving throw determines the consequence configured in Stat Shift; GM approval determines whether the item was successfully identified.</li>
-          <li>Normal casting consumes its spell slot after GM approval. Scroll and ritual casting consume no character spell slot.</li>
+          <li>Normal casting spends the selected resource after GM approval. Scroll and ritual casting do not spend a slot or points.</li>
           <li>The final description is whispered only to the identifying user and GMs. A manual item with no document receives a success notice and a promise of details from the GM.</li>
         </ul>
       </section>

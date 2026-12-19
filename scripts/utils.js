@@ -174,16 +174,19 @@ export function getAbilityData(actor, ability) {
 
 export function getSlotChoices(actor, item, {
   standardLabelKey = "Dialog.SlotStandard",
-  pactLabelKey = "Dialog.SlotPact"
+  pactLabelKey = "Dialog.SlotPact",
+  includeEmpty = false,
+  minimumLevel = Math.max(1, Number(item?.system?.level ?? 3))
 } = {}) {
-  const minimumLevel = Math.max(1, Number(item?.system?.level ?? 3));
   const choices = [];
+  const available = slot => (slot?.max == null || slot.max > 0 || slot.override > 0)
+    ? Math.max(0, Number(slot?.value ?? 0)) : 0;
 
   for (let level = minimumLevel; level <= 9; level += 1) {
     const key = `spell${level}`;
     const slot = actor?.system?.spells?.[key];
-    const value = Number(slot?.value ?? 0);
-    if (value <= 0) continue;
+    const value = available(slot);
+    if (!includeEmpty && !value) continue;
     choices.push({
       key,
       level,
@@ -194,8 +197,8 @@ export function getSlotChoices(actor, item, {
 
   const pact = actor?.system?.spells?.pact;
   const pactLevel = Number(pact?.level ?? 0);
-  const pactValue = Number(pact?.value ?? 0);
-  if (pactLevel >= minimumLevel && pactValue > 0) {
+  const pactValue = available(pact);
+  if (pactLevel >= minimumLevel && (includeEmpty || pactValue > 0)) {
     choices.push({
       key: "pact",
       level: pactLevel,

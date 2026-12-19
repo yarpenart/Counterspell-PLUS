@@ -18,6 +18,10 @@ import {
   getPrimaryGM,
   getSpecialMinimum,
   isCounterspellActivity,
+  isDispelMagicActivity,
+  isRemoveCurseActivity,
+  isIdentifyActivity,
+  getRestorationActivityType,
   isCounterspellName,
   randomRequestId,
   speakerFor,
@@ -314,6 +318,7 @@ async function resolveHomebrew(counter, target) {
     targetTotal,
     success: counterRoll.total > targetTotal
   });
+  return counterRoll.total > targetTotal;
 }
 
 async function resolveOfficial2014(counter, target) {
@@ -326,7 +331,7 @@ async function resolveOfficial2014(counter, target) {
       success: true,
       automatic: true
     });
-    return;
+    return true;
   }
 
   const counterActor = getActorFromUuidSync(counter.actorUuid);
@@ -352,6 +357,7 @@ async function resolveOfficial2014(counter, target) {
     success: roll.total >= dc,
     dc
   });
+  return roll.total >= dc;
 }
 
 async function startCounterspell(activity) {
@@ -383,13 +389,15 @@ async function startCounterspell(activity) {
     if (!counter) return;
     counter.targetParticipant = targetParticipant;
 
+    const warp = counter.castingSource === "spell" && !!actor.getFlag?.("kompendium-ll","activeArchon") &&
+      actor.items.some(i=>i.flags?.["kompendium-ll"]?.vessel?.key==="warp-magic");
     let target = await requestRemote("target-player", targetParticipant.userId, {
       target: {
         actorUuid: targetParticipant.actorUuid,
         spellName: counter.targetSpellName || "",
         sourceType: "spell", spellLevel: 3,
         rollMode: game.settings.get("core", "rollMode") || "publicroll",
-        ruleset, bonusFormula: "", disadvantage: false
+        ruleset, bonusFormula: "", disadvantage: warp
       }
     });
     if (!target) {
@@ -397,6 +405,7 @@ async function startCounterspell(activity) {
       return;
     }
 
+    if (warp && target.sourceType==="spell") target.disadvantage=true;
     const declared = { ...counter };
     const review = await requestRemote("gm-review", gm.id, { counter, target });
     if (!review?.counter || !review?.target) {
@@ -405,6 +414,7 @@ async function startCounterspell(activity) {
     }
     counter = review.counter;
     target = review.target;
+    if (warp && target.sourceType==="spell") target.disadvantage=true;
 
     const validCounterBonus = validateBonusFormula(counter.bonusFormula);
     const validTargetBonus = ruleset !== RULESETS.HOMEBREW
@@ -415,13 +425,12 @@ async function startCounterspell(activity) {
       return;
     }
 
-    await consumeCounterspell(actor, item, declared, counter);
-
-    if (ruleset === RULESETS.OFFICIAL_2014) {
-      await resolveOfficial2014(counter, target);
-    } else {
-      await resolveHomebrew(counter, target);
-    }
+    const payment = await consumeCounterspell(actor, item, declared, counter);
+    const success = ruleset === RULESETS.OFFICIAL_2014
+      ? await resolveOfficial2014(counter, target) : await resolveHomebrew(counter, target);
+    const pool = actor.system.spells?.yscpvessel;
+    if (success && warp && payment === "yscpvessel" && pool && pool.value < pool.max)
+      await actor.update({"system.spells.yscpvessel.value":Math.min(pool.max,pool.value+1)});
   } catch (error) {
     console.error(`${MODULE_ID} | Counterspell workflow failed`, error);
     ui.notifications.error(error?.message || t("Notifications.GenericError"));
@@ -441,7 +450,9 @@ export function initializeWorkflow() {
   });
 
   const mod = game.modules.get(MODULE_ID);
-  if (mod) (mod.api ??= {}).handlesActivity = isCounterspellActivity;
+  if (mod) (mod.api ??= {}).handlesActivity = activity =>
+    isCounterspellActivity(activity) || isDispelMagicActivity(activity) ||
+    isRemoveCurseActivity(activity) || isIdentifyActivity(activity) || !!getRestorationActivityType(activity);
   game.counterspellPlus = {
     startFromActivity: startCounterspell,
     version: game.modules.get(MODULE_ID)?.version

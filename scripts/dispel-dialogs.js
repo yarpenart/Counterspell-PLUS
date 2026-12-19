@@ -1,3 +1,4 @@
+import { spellChoices } from "./counterspell-payment.js";
 import { rollTraitsFields, readRollTraits } from "./roll-traits.js";
 import { labelReviewSides } from "./review-labels.js";
 import { ownedTargetPicker } from "./participants.js";
@@ -10,7 +11,6 @@ import {
   getActorFromUuidSync,
   getDefaultAbility,
   getRollModeEntries,
-  getSlotChoices,
   normalizeBonusFormula,
   parseNumber,
   t,
@@ -88,7 +88,7 @@ async function waitForm({ title, content, confirmLabel = t("Dialog.Confirm"), wi
 export async function promptDispeller(actor, item, ruleset) {
   const defaultAbility = getDefaultAbility(actor);
   const abilities = getAbilityEntries(actor, defaultAbility);
-  const slots = getSlotChoices(actor, item);
+  const slots = spellChoices(actor, item, "dispel");
   const slotOptions = slots.length
     ? selectOptions(slots)
     : `<option value="">${t("Dialog.NoSlotsAvailable")}</option>`;
@@ -330,7 +330,7 @@ export async function promptGMDispelReview(dispeller, setup) {
             <dt>${t("Dialog.Ability")}</dt><dd>${dispellerUsesScroll ? t("Dialog.ScrollAuthor") : escapeHTML(dispeller.ability.toUpperCase())}</dd>
             <dt>${t("Dialog.AbilityModifier")}</dt><dd>${dispeller.abilityMod >= 0 ? "+" : ""}${dispeller.abilityMod}</dd>
             <dt>${t("Dialog.Proficiency")}</dt><dd>${dispeller.proficiency >= 0 ? "+" : ""}${dispeller.proficiency}</dd>
-            <dt>${t("Dispel.Dialog.DispelSlot")}</dt><dd>${dispeller.slotLevel}</dd>
+            <dt>${t("Dispel.Dialog.DispelSlot")}</dt><dd>${escapeHTML(dispeller.slotLabel ?? dispeller.slotLevel)}</dd>
             <dt>${t("Dialog.RollMode")}</dt><dd>${escapeHTML(rollModeLabel(dispeller.rollMode))}</dd>
           </dl>
         </div>

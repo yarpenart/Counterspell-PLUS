@@ -2,6 +2,12 @@
 
 Automation for **Counterspell**, **Dispel Magic**, **Remove Curse**, **Lesser Restoration**, **Greater Restoration**, homebrew **Restoration** and **Identify** in Foundry VTT 14 Build 365 with D&D5e 5.3.3.
 
+## Version 0.5.18
+
+- Install with Spellcaster & Martial PLUS 0.3.188 for Vessel Magic at every eligible spell level. All seven spells listed above use the same resource selection and validation. This includes Identify at level 1 and both applicable Restoration variants at level 2.
+- The GM sees the resource before approval. If the selected payment is no longer available, the cast stops. Cancelling, scroll casting and Identify rituals do not spend a slot or points.
+- With Spellcaster & Martial PLUS inactive, normal slots and Pact Magic remain available. No additional dependency is required.
+
 ## Version 0.5.16
 
 - Counterspell PLUS runs independently. Normal spell slots, Pact Magic and scrolls work without Spellcaster & Martial PLUS.

@@ -1,3 +1,4 @@
+import { spellChoices } from "./counterspell-payment.js";
 import { MODULE_ID, RULESETS } from "./config.js";
 import {
   activateAbjurerProficiency,
@@ -11,7 +12,6 @@ import {
   getSpecialMinimum,
   getRollModeEntries,
   getSceneCasterEntries,
-  getSlotChoices,
   normalizeBonusFormula,
   parseNumber,
   t,
@@ -108,10 +108,7 @@ async function waitForm({ title, content, confirmLabel = t("Dialog.Confirm"), wi
 export async function promptCurseRemover(actor, item, ruleset) {
   const defaultAbility = getDefaultAbility(actor);
   const abilities = getAbilityEntries(actor, defaultAbility);
-  const slots = getSlotChoices(actor, item, {
-    standardLabelKey: "RemoveCurse.Dialog.SlotStandard",
-    pactLabelKey: "RemoveCurse.Dialog.SlotPact"
-  });
+  const slots = spellChoices(actor, item, "removeCurse");
   const slotOptions = slots.length
     ? selectOptions(slots)
     : `<option value="">${t("Dialog.NoSlotsAvailable")}</option>`;
@@ -521,7 +518,7 @@ export async function promptGMRemoveCurseReview(remover, setup) {
             <dt>${t("RemoveCurse.Dialog.Ability")}</dt><dd>${removerUsesScroll ? t("Dialog.ScrollAuthor") : escapeHTML(remover.ability.toUpperCase())}</dd>
             <dt>${t("Dialog.AbilityModifier")}</dt><dd>${remover.abilityMod >= 0 ? "+" : ""}${remover.abilityMod}</dd>
             <dt>${t("Dialog.Proficiency")}</dt><dd>${remover.proficiency >= 0 ? "+" : ""}${remover.proficiency}</dd>
-            <dt>${t("RemoveCurse.Dialog.DispelSlot")}</dt><dd>${remover.slotLevel}</dd>
+            <dt>${t("RemoveCurse.Dialog.DispelSlot")}</dt><dd>${escapeHTML(remover.slotLabel ?? remover.slotLevel)}</dd>
             <dt>${t("Dialog.RollMode")}</dt><dd>${escapeHTML(rollModeLabel(remover.rollMode))}</dd>
           </dl>
         </div>

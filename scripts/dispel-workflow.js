@@ -1,3 +1,4 @@
+import { consumeSpellPayment } from "./counterspell-payment.js";
 import { resolveD20Options } from "./roll-traits.js";
 import { ownsActor, selectTargetParticipant } from "./participants.js";
 import { promptCasting } from "./casting-session.js";
@@ -151,17 +152,6 @@ async function postRoll(roll, { actor, alias, flavor, rollMode }) {
     return D20Roll.toMessage([roll], messageData, { rollMode });
   }
   return roll.toMessage(messageData, { rollMode });
-}
-
-async function consumeDispelSlot(dispeller) {
-  if (dispeller.castingSource === "scroll") return;
-  const actor = getActorFromUuidSync(dispeller.actorUuid);
-  if (!actor) throw new Error(t("Dispel.Notifications.ActorNotFound"));
-
-  const slot = actor.system?.spells?.[dispeller.slotKey];
-  const current = Number(slot?.value ?? 0);
-  if (current <= 0) throw new Error(t("Dispel.Notifications.SlotUnavailable"));
-  await actor.update({ [`system.spells.${dispeller.slotKey}.value`]: current - 1 });
 }
 
 function configuredNumber(setting, fallback) {
@@ -391,6 +381,7 @@ async function startDispelMagic(activity) {
     const ruleset = game.settings.get(MODULE_ID, "dispelRuleset");
     let dispeller = await promptCasting(session, "dispel", ruleset);
     if (!dispeller) return;
+    const declared = { ...dispeller };
     dispeller.targetParticipant = targetParticipant;
 
     let setup = await requestRemote("dispel-target", targetParticipant.userId, { dispeller });
@@ -413,7 +404,7 @@ async function startDispelMagic(activity) {
       return;
     }
 
-    await consumeDispelSlot(dispeller);
+    await consumeSpellPayment(actor, item, declared, dispeller, "dispel");
     if (ruleset === RULESETS.OFFICIAL_2014) {
       await resolveOfficial2014(dispeller, setup);
     } else {
@@ -437,6 +428,5 @@ export function initializeDispelWorkflow() {
 
   game.counterspellPlus = game.counterspellPlus ?? {};
   game.counterspellPlus.startDispelFromActivity = startDispelMagic;
-  game.counterspellPlus.version = "0.5.2";
   debug("Ready");
 }

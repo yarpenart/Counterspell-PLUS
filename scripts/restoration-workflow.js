@@ -1,3 +1,4 @@
+import { consumeSpellPayment } from "./counterspell-payment.js";
 import { MODULE_ID, RULESETS, SOCKET_NAME } from "./config.js";
 import {
   promptGMRestorationReview,
@@ -141,16 +142,6 @@ async function postRoll(roll, { actor, alias, flavor, rollMode }) {
     return D20Roll.toMessage([roll], messageData, { rollMode });
   }
   return roll.toMessage(messageData, { rollMode });
-}
-
-async function consumeRestorationSlot(restorer) {
-  if (restorer.castingSource === "scroll") return;
-  const actor = getActorFromUuidSync(restorer.actorUuid);
-  if (!actor) throw new Error(t("Restoration.Notifications.ActorNotFound"));
-  const slot = actor.system?.spells?.[restorer.slotKey];
-  const current = Number(slot?.value ?? 0);
-  if (current <= 0) throw new Error(t("Restoration.Notifications.SlotUnavailable"));
-  await actor.update({ [`system.spells.${restorer.slotKey}.value`]: current - 1 });
 }
 
 function configuredNumber(setting, fallback) {
@@ -405,6 +396,7 @@ async function startRestoration(activity, activityType = getRestorationActivityT
     const ruleset = game.settings.get(MODULE_ID, "restorationRuleset");
     let restorer = await promptRestorer(actor, item, ruleset, activityType);
     if (!restorer) return;
+    const declared = { ...restorer };
     let selection = await promptRestorationEffect(restorer);
     if (!selection) {
       ui.notifications.info(t("Restoration.Notifications.CancelledByPlayer"));
@@ -424,7 +416,7 @@ async function startRestoration(activity, activityType = getRestorationActivityT
       ui.notifications.error(t("Notifications.InvalidBonusFormula"));
       return;
     }
-    await consumeRestorationSlot(restorer);
+    await consumeSpellPayment(actor, item, declared, restorer, activityType);
     if (checkRequired) {
       await resolveCheck(restorer, selection);
     } else {
@@ -454,6 +446,5 @@ export function initializeRestorationWorkflow() {
 
   game.counterspellPlus = game.counterspellPlus ?? {};
   game.counterspellPlus.startRestorationFromActivity = startRestoration;
-  game.counterspellPlus.version = "0.5.2";
   debug("Ready");
 }

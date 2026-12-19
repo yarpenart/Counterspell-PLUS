@@ -1,3 +1,4 @@
+import { consumeSpellPayment } from "./counterspell-payment.js";
 import { MODULE_ID, RULESETS, SOCKET_NAME } from "./config.js";
 import {
   promptCurseRemover,
@@ -157,17 +158,6 @@ async function postRoll(roll, { actor, alias, flavor, rollMode }) {
     return D20Roll.toMessage([roll], messageData, { rollMode });
   }
   return roll.toMessage(messageData, { rollMode });
-}
-
-async function consumeRemoveCurseSlot(remover) {
-  if (remover.castingSource === "scroll") return;
-  const actor = getActorFromUuidSync(remover.actorUuid);
-  if (!actor) throw new Error(t("RemoveCurse.Notifications.ActorNotFound"));
-
-  const slot = actor.system?.spells?.[remover.slotKey];
-  const current = Number(slot?.value ?? 0);
-  if (current <= 0) throw new Error(t("RemoveCurse.Notifications.SlotUnavailable"));
-  await actor.update({ [`system.spells.${remover.slotKey}.value`]: current - 1 });
 }
 
 function configuredNumber(setting, fallback) {
@@ -498,6 +488,7 @@ async function startRemoveCurse(activity) {
     const ruleset = game.settings.get(MODULE_ID, "removeCurseRuleset");
     let remover = await promptCurseRemover(actor, item, ruleset);
     if (!remover) return;
+    const declared = { ...remover };
 
     let setup = await requestRemote("remove-curse-gm-setup", gm.id, { remover });
     if (!setup) {
@@ -524,7 +515,7 @@ async function startRemoveCurse(activity) {
       return;
     }
 
-    await consumeRemoveCurseSlot(remover);
+    await consumeSpellPayment(actor, item, declared, remover, "removeCurse");
     if (ruleset === RULESETS.OFFICIAL_2014) {
       await resolveOfficial2014(remover, setup);
     } else {
@@ -548,6 +539,5 @@ export function initializeRemoveCurseWorkflow() {
 
   game.counterspellPlus = game.counterspellPlus ?? {};
   game.counterspellPlus.startRemoveCurseFromActivity = startRemoveCurse;
-  game.counterspellPlus.version = "0.5.2";
   debug("Ready");
 }

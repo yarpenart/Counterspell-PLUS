@@ -277,11 +277,62 @@ test('fixed Glyph target ignores target roll traits and never creates a defensiv
  assert.ok(w.messages.some(m=>m.content?.includes('= <strong>21</strong>')));
 });
 
-test('Identify and Restoration remain identical to 0.5.6',async()=>{
- const {execFileSync}=await import('node:child_process');
- for(const file of ['identify-dialogs.js','identify-workflow.js','restoration-dialogs.js','restoration-workflow.js','restoration-rules.js'])
- assert.equal(await fs.readFile('scripts/'+file,'utf8'),execFileSync('git',['show','v0.5.6:scripts/'+file],{encoding:'utf8'}),file);
+// The payment adapters changed in 0.5.18. Keep the 0.5.6 effects and review
+// order under test without requiring a checkout containing all historic tags.
+test('Restoration preserves official effects, homebrew tiers and component costs',async()=>{
+ const {getRestorationEffectIds:effects,getRestorationMaterial:material}=await import('./scripts/restoration-rules.js');
+ for (let tier=2;tier<=9;tier++) {
+  assert.deepEqual(effects('lesser',tier),['disease','blinded','deafened','paralyzed','poisoned']);
+  assert.equal(material('lesser',tier),null);
+  if(tier>=5){
+   assert.deepEqual(effects('greater',tier),['exhaustion','charmed','petrified','curse','cursedAttunement','abilityReduction','hpMaxReduction']);
+   assert.deepEqual(material('greater',tier),{name:'Diamond Dust',cost:100,consumed:true});
+  }
+  const index=Math.min(tier,5)-2;
+  assert.deepEqual(effects('restoration',tier),[
+   ['disease','blinded','deafened','frightened','paralyzed','poisoned'], ['charmed','exhaustion'],
+   ['abilityReduction','hpMaxReduction'], ['petrified','curse','cursedAttunement']
+  ][index]);
+  assert.equal(material('restoration',tier)?.cost??0,[0,10,50,100][index]);
+ }
 });
+
+for(const identify of [true,false]) for(const approve of [true,false]) {
+ test((identify?'Identify':'Lesser Restoration')+' keeps the player and GM steps with Vessel Magic, approval '+approve,async()=>{
+  const w=await world(),item=w.pc.items[0];
+  item.name=identify?'Identify':'Lesser Restoration';
+  item.system={identifier:identify?'identify':'lesser-restoration',level:identify?1:2};
+  const payments=[];
+  for(const client of [w.p1,w.gm]) {
+   const api={
+    version:1,
+    options:spell=>spell===item?[{key:'v5',level:5,label:'Vessel Magic 5'}]:[],
+    async pay(spell,key){payments.push([client.user.id,spell.uuid,key]);return true}
+   };
+   client.context.game.modules.set('yarpenart-spellcaster-plus',{active:true,api:{counterspellPayments:api}});
+  }
+  w.p1.answers.push(config=>{
+   assert.match(config.content,/value="sc1:v5"[^>]*>Vessel Magic 5/);
+   return {...counter,slotKey:'sc1:v5',subjectName:'Unknown ring'};
+  });
+  if(!identify)w.p1.answers.push({effectId:'disease'});
+  w.gm.answers.push(config=>{
+   assert.deepEqual(payments,[]);
+   assert.match(config.content,/Vessel Magic 5/);
+   return approve?(identify?{finalItemName:'Ring'}:{targetUuid:'Actor.npc',effectId:'disease'}):null;
+  });
+  if(identify)await w.p1.workflow.startIdentifyFromActivity({item});
+  else await w.p1.workflow.startRestorationFromActivity({item},'lesser');
+  assert.deepEqual(w.errors,[]);
+  assert.deepEqual(forms(w).map(f=>f[0]),identify?['p1','gm']:['p1','p1','gm']);
+  assert.deepEqual(payments,approve?[[identify?'gm':'p1',item.uuid,'v5']]:[]);
+  assert.equal(w.pc.system.spells.spell3.value,3);
+  assert.equal(w.npc.system.spells.spell3.value,3);
+  if(!approve)assert.equal(w.messages.length,0);
+  else if(identify)assert.deepEqual([...w.messages.at(-1).whisper].sort(),['gm','p1']);
+  else assert.ok(w.messages.some(m=>m.content?.includes('npc')));
+ });
+}
 
 for(const special of ['special:unknown','special:object','Actor.pc']) test(`Dispel: player target confirms ${special}; caster keeps own forms and GM reviews both`,async()=>{
  const w=await world();w.settings.dispelRuleset='homebrew';w.settings.dispelSpecialMinimum=15;
