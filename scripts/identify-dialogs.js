@@ -199,10 +199,10 @@ function activateCasterForm(entries) {
   };
 }
 
-export async function promptIdentifier(actor, item, ruleset) {
+export async function promptIdentifier(actor, item, ruleset, {minor = null} = {}) {
   const homebrew = ruleset === RULESETS.HOMEBREW;
   const entries = inventoryItems(actor);
-  const slots = spellChoices(actor, item, "identify");
+  const slots = minor ? [] : spellChoices(actor, item, "identify");
   const slotOptions = slots.length
     ? selectOptions(slots)
     : `<option value="">${t("Dialog.NoSlotsAvailable")}</option>`;
@@ -226,6 +226,11 @@ export async function promptIdentifier(actor, item, ruleset) {
         <strong>${escapeHTML(actor.name)}</strong>
         <span>${escapeHTML(homebrew ? t("Rules.Homebrew") : t("Rules.Official2014"))}</span>
       </div>
+      ${minor ? `<div class="form-group">
+        <label>${t("Dialog.CastingMethod")}</label>
+        <div class="form-fields"><span>${t("Identify.Dialog.Source.minorMagick")}</span>
+          <input type="hidden" name="castingSource" value="minorMagick"></div>
+      </div>` : `
       <div class="form-group">
         <label>${t("Dialog.CastingMethod")}</label>
         <div class="form-fields"><select name="castingSource" data-csp-identify-source>
@@ -245,7 +250,7 @@ export async function promptIdentifier(actor, item, ruleset) {
       <div class="form-group">
         <label>${t("Identify.Dialog.RitualLevel")}</label>
         <div class="form-fields"><input type="number" value="${minimumLevel}" disabled data-csp-identify-source-field="ritual"></div>
-      </div>
+      </div>`}
       ${homebrewFields}
       <hr>
       <div class="form-group stacked">
@@ -281,7 +286,7 @@ export async function promptIdentifier(actor, item, ruleset) {
     confirmLabel: t("Dialog.Continue"),
     onRender: activateCasterForm(entries)
   });
-  if (!["spell", "scroll", "ritual"].includes(result?.castingSource)) return null;
+  if (minor ? result?.castingSource !== "minorMagick" : !["spell", "scroll", "ritual"].includes(result?.castingSource)) return null;
   const { castingSource } = result;
   if (castingSource === "scroll" && !validLevel(result.scrollLevel, minimumLevel)) return null;
   const selectedSlot = slots.find(slot => slot.key === result.slotKey);
@@ -309,6 +314,7 @@ export async function promptIdentifier(actor, item, ruleset) {
     spellName: item.name,
     userId: game.user.id,
     castingSource,
+    ...(minor ? {minor} : {}),
     slotKey: castingSource === "spell" ? selectedSlot.key : null,
     slotLabel: castingSource === "spell" ? selectedSlot.label : null,
     castLevel,

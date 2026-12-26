@@ -4,7 +4,7 @@ import { getPrimaryGM, getSpecialMinimum, usesHomebrewProficiency } from "./util
 const JOURNAL_FLAG = "rulesReference";
 const PAGE_FLAG = "rulesPage";
 const CONTENT_VERSION = 11;
-const castingResources = `<div class="csp-rules-note"><strong>Choosing a resource.</strong> For normal casting, choose an available spell slot, Pact Magic or an eligible class resource from Spellcaster &amp; Martial PLUS. For example, a Vessel can cast Identify with one Vessel Magic slot at its current level. The GM sees your choice. After approval, the module checks that same resource again. If it is unavailable, the cast stops. Cancelling, casting from a scroll or casting Identify as a ritual spends no slot or points.</div>`;
+const castingResources = `<div class="csp-rules-note"><strong>Choosing a resource.</strong> For normal casting, choose an available spell slot, Pact Magic or an eligible class resource from Spellcaster &amp; Martial PLUS. For example, a Vessel can cast Identify with one Vessel Magic slot at its current level. The GM sees your choice. After approval, the module checks that same resource again. If it is unavailable, the cast stops. Cancelling, casting from a scroll or casting Identify as a ritual spends no slot or points. If you select Identify through Minor Magick, cast it at level 1. GM approval spends one use of the chosen aspect. Your spell slots remain available. No other copy of Minor Magick can cast Identify again before a long rest.</div>`;
 const JOURNAL_NAME = "Counterspell PLUS — Rules Reference";
 
 let refreshTimer = null;

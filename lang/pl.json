@@ -529,7 +529,8 @@
         "Source": {
           "spell": "Rzucanie normalne",
           "scroll": "Rzucanie ze zwoju",
-          "ritual": "Rzucanie rytualne"
+          "ritual": "Rzucanie rytualne",
+          "minorMagick": "Minor Magick · 1 użycie aspektu, bez slotu"
         }
       },
       "Chat": {

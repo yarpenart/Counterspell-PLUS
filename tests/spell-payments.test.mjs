@@ -287,3 +287,37 @@ test("Restoration refuses an unknown or missing effect on either screen", async 
     }
   }
 });
+
+for(const source of ["approve","cancel","decline","stale","missing"]){
+  test("Minor Magick · Identify "+source,async()=>{
+    const {actor,item,pool,form}=setup(...identify);
+    const request={aspect:"first",form:null,key:"identify"};
+    let left=1,dialogs=0;
+    const ll={active:true,api:{minorMagickIdentify:{
+      available:(a,i,r)=>a===actor && i===item && r.aspect==="first" && !!left,
+      pay:async()=>{left--;return true}
+    }}};
+    if(source!=="missing")game.modules.set("kompendium-ll",ll);
+    respond=o=>{
+      dialogs++;
+      assert.match(o.content,/Source.minorMagick/);
+      assert.doesNotMatch(o.content,/name="slotKey"/);
+      if(dialogs===1)return source==="cancel"?null:submit(o,form("minorMagick"));
+      if(source==="stale")left=0;
+      return source==="decline"?press(o,"cancel"):submit(o,{finalItemName:"Ring"});
+    };
+    const original=console.error;
+    try {
+      console.error=()=>{};
+      const integration=game.counterspellPlus.minorMagickIdentify;
+      assert.equal(integration.matches(item),true);
+      await integration.start(item,request);
+    } finally {console.error=original;game.modules.delete("kompendium-ll")}
+    assert.equal(pool.value,4);
+    assert.equal(dialogs,["cancel","missing"].includes(source)?1:2);
+    assert.equal(errors.length,Number(["stale","missing"].includes(source)));
+    assert.equal(left,["approve","stale"].includes(source)?0:1);
+    assert.equal(posts.length,Number(source==="approve"));
+    if(source==="approve")assert.deepEqual(posts[0].whisper,["GM"]);
+  });
+}

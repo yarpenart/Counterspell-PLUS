@@ -529,7 +529,8 @@
         "Source": {
           "spell": "Normal Casting",
           "scroll": "Scroll Casting",
-          "ritual": "Ritual Casting"
+          "ritual": "Ritual Casting",
+          "minorMagick": "Minor Magick · 1 aspect use, no spell slot"
         }
       },
       "Chat": {

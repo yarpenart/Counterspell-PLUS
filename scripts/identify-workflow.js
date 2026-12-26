@@ -64,6 +64,18 @@ async function answerRequest(message, result) {
   });
 }
 
+// Never infer a free cast from a missing slot. The owning module checks
+// the selected embedded feature, the current form and the shared spell list.
+function minorPayment(actor, item, declared) {
+  if (declared.castingSource !== "minorMagick") return null;
+  const ll = game.modules.get("kompendium-ll");
+  const api = ll?.active && ll.api?.minorMagickIdentify;
+  if (getPrimaryGM()?.id !== game.user.id || declared.slotKey != null ||
+      declared.castLevel !== 1 || item.system.level !== 1 ||
+      !api?.available?.(actor, item, declared.minor)) throw new Error(t("Identify.Notifications.SlotUnavailable"));
+  return api;
+}
+
 async function handleSocket(message) {
   if (!message || message.recipientId !== game.user.id) return;
 
@@ -85,10 +97,23 @@ async function handleSocket(message) {
       const item = actor?.items.find(i => i.uuid === declared?.spellUuid);
       if (!sender?.active || sender.id !== declared?.userId || !ownsActor(actor, sender) ||
           !item || !isIdentifyActivity({item})) throw new Error(t("Identify.Notifications.ActorNotFound"));
+      const minor = minorPayment(actor, item, declared);
+      if (minor) {
+        declared.ruleset = game.settings.get(MODULE_ID, "identifyRuleset");
+        declared.slotLabel = null;
+        declared.actorName = actor.name;
+        declared.spellName = item.name;
+      }
       const review = await promptGMIdentifyReview({ ...declared });
       if (review) {
         if (!sender.active || !ownsActor(actor, sender)) throw new Error(t("Identify.Notifications.ActorNotFound"));
-        await consumeSpellPayment(actor, item, declared, review, "identify");
+        if (minor) {
+          if (getActorFromUuidSync(declared.actorUuid) !== actor || !isIdentifyActivity({item}) ||
+              minorPayment(actor, item, declared) !== minor ||
+              !await minor.pay(actor, item, declared.minor)) throw new Error(t("Identify.Notifications.SlotUnavailable"));
+        } else {
+          await consumeSpellPayment(actor, item, declared, review, "identify");
+        }
         await completeIdentification(review);
         result = { approved: true };
       }
@@ -203,7 +228,7 @@ async function completeIdentification(identifier) {
   await postIdentificationResult(identifier);
 }
 
-async function startIdentify(activity) {
+async function startIdentify(activity, minor = null) {
   const item = getActivityItem(activity);
   const actor = getItemActor(item);
   if (!item || !actor) {
@@ -223,7 +248,7 @@ async function startIdentify(activity) {
   activeActors.add(actor.uuid);
   try {
     const ruleset = game.settings.get(MODULE_ID, "identifyRuleset");
-    const identifier = await promptIdentifier(actor, item, ruleset);
+    const identifier = await promptIdentifier(actor, item, ruleset, {minor});
     if (!identifier) return;
     const result = await requestRemote("identify-gm-review", gm.id, { identifier });
     if (!result?.approved) {
@@ -248,6 +273,10 @@ export function initializeIdentifyWorkflow() {
   });
 
   game.counterspellPlus = game.counterspellPlus ?? {};
-  game.counterspellPlus.startIdentifyFromActivity = startIdentify;
+  game.counterspellPlus.startIdentifyFromActivity = activity => startIdentify(activity);
+  game.counterspellPlus.minorMagickIdentify = {
+    matches: item => isIdentifyActivity({item}),
+    start: (item, request) => startIdentify({item}, request)
+  };
   debug("Ready");
 }
