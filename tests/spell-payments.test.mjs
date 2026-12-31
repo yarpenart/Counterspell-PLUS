@@ -6,11 +6,11 @@ import {spellChoices,consumeSpellPayment} from "../scripts/counterspell-payment.
 const own="counterspell-plus", other="yarpenart-spellcaster-plus";
 const gm={id:"GM",active:true,isGM:true}, player={id:"P",active:true,isGM:false};
 const users=[gm,player]; users.get=id=>users.find(u=>u.id===id);
-const warnings=[],errors=[],posts=[],callbacks=[];
+const warnings=[],errors=[],infos=[],posts=[],callbacks=[];
 const settings=new Map();
 let respond,liveActor,seq=0;
 globalThis.Hooks={on(){}};
-globalThis.ui={notifications:{warn:m=>warnings.push(m),info(){},error:m=>errors.push(m)}};
+globalThis.ui={notifications:{warn:m=>warnings.push(m),info:m=>infos.push(m),error:m=>errors.push(m)}};
 globalThis.window={setTimeout,clearTimeout};
 globalThis.CONST={DOCUMENT_OWNERSHIP_LEVELS:{OWNER:3}};
 globalThis.CONFIG={DND5E:{abilities:{}}};
@@ -46,7 +46,7 @@ const prompts=[
   ["greater","greater-restoration",5,promptRestorer,"restorationEnabled"]
 ];
 function setup(kind,identifier,base,prompt,setting) {
-  warnings.length=errors.length=posts.length=0;
+  warnings.length=errors.length=infos.length=posts.length=0;
   settings.clear();settings.set(setting,true);
   settings.set("restorationRuleset",kind==="restoration"?"homebrew":"official2014");
   const pool={level:5,value:4,max:4};
@@ -288,7 +288,7 @@ test("Restoration refuses an unknown or missing effect on either screen", async 
   }
 });
 
-for(const source of ["approve","cancel","decline","stale","missing"]){
+for(const source of ["approve","cancel","decline","stale","missing","paid","changed","cancelled"]){
   test("Minor Magick · Identify "+source,async()=>{
     const {actor,item,pool,form}=setup(...identify);
     const request={aspect:"first",form:null,key:"identify"};
@@ -297,6 +297,15 @@ for(const source of ["approve","cancel","decline","stale","missing"]){
       available:(a,i,r)=>a===actor && i===item && r.aspect==="first" && !!left,
       pay:async()=>{left--;return true}
     }}};
+    const withStatus=["paid","changed","cancelled"].includes(source);
+    let statusCalls=0;
+    if(withStatus){
+      ll.api.minorMagickIdentify.payWithStatus=async()=>{
+        statusCalls++;
+        if(source==="paid")left--;
+        return source;
+      };
+    }
     if(source!=="missing")game.modules.set("kompendium-ll",ll);
     respond=o=>{
       dialogs++;
@@ -315,9 +324,16 @@ for(const source of ["approve","cancel","decline","stale","missing"]){
     } finally {console.error=original;game.modules.delete("kompendium-ll")}
     assert.equal(pool.value,4);
     assert.equal(dialogs,["cancel","missing"].includes(source)?1:2);
-    assert.equal(errors.length,Number(["stale","missing"].includes(source)));
-    assert.equal(left,["approve","stale"].includes(source)?0:1);
-    assert.equal(posts.length,Number(source==="approve"));
-    if(source==="approve")assert.deepEqual(posts[0].whisper,["GM"]);
+    const paid=source==="approve" || source==="paid";
+    const changed=["stale","missing","changed"].includes(source);
+    const notice="COUNTERSPELL_PLUS.Identify.Notifications.";
+    assert.equal(statusCalls,Number(withStatus));
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(warnings,changed?[notice+"MinorChanged"]:[]);
+    assert.deepEqual(infos,paid?[notice+"Approved"]:
+      ["decline","cancelled"].includes(source)?[notice+"Cancelled"]:[]);
+    assert.equal(left,paid || source==="stale"?0:1);
+    assert.equal(posts.length,Number(paid));
+    if(paid)assert.deepEqual(posts[0].whisper,["GM"]);
   });
 }

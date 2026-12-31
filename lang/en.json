@@ -560,6 +560,8 @@
         "NoGM": "An active GM is required to resolve Identify.",
         "AlreadyPending": "This actor already has a pending Identify workflow.",
         "RequestTimeout": "The Identify request expired after three minutes.",
+        "Cancelled": "Identify cancelled.",
+        "MinorChanged": "Minor Magick changed during the request. Select the aspect and spell again.",
         "CancelledByGM": "The GM cancelled the Identify workflow.",
         "Approved": "The GM approved the identification.",
         "StatShiftMissing": "This item is risky, but Stat Shift is not active or does not provide the Identify integration API. The identification result was still posted.",

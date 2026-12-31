@@ -38,7 +38,7 @@ function requestRemote(type, recipientId, payload) {
     const timer = window.setTimeout(() => {
       pendingRequests.delete(requestId);
       ui.notifications.warn(t("Identify.Notifications.RequestTimeout"));
-      resolve(null);
+      resolve({approved:false, reason:"timeout"});
     }, REQUEST_TIMEOUT);
 
     pendingRequests.set(requestId, result => {
@@ -66,13 +66,17 @@ async function answerRequest(message, result) {
 
 // Never infer a free cast from a missing slot. The owning module checks
 // the selected embedded feature, the current form and the shared spell list.
+function changedMinor() {
+  return Object.assign(new Error(t("Identify.Notifications.MinorChanged")), { reason: "changed" });
+}
+
 function minorPayment(actor, item, declared) {
   if (declared.castingSource !== "minorMagick") return null;
   const ll = game.modules.get("kompendium-ll");
   const api = ll?.active && ll.api?.minorMagickIdentify;
   if (getPrimaryGM()?.id !== game.user.id || declared.slotKey != null ||
       declared.castLevel !== 1 || item.system.level !== 1 ||
-      !api?.available?.(actor, item, declared.minor)) throw new Error(t("Identify.Notifications.SlotUnavailable"));
+      !api?.available?.(actor, item, declared.minor)) throw changedMinor();
   return api;
 }
 
@@ -89,7 +93,7 @@ async function handleSocket(message) {
   if (!String(message.type).startsWith("identify-")) return;
 
   try {
-    let result = null;
+    let result = { approved: false, reason: "cancelled" };
     if (message.type === "identify-gm-review" && game.user.isGM) {
       const declared = message.payload?.identifier;
       const sender = game.users.get(message.senderId);
@@ -109,8 +113,15 @@ async function handleSocket(message) {
         if (!sender.active || !ownsActor(actor, sender)) throw new Error(t("Identify.Notifications.ActorNotFound"));
         if (minor) {
           if (getActorFromUuidSync(declared.actorUuid) !== actor || !isIdentifyActivity({item}) ||
-              minorPayment(actor, item, declared) !== minor ||
-              !await minor.pay(actor, item, declared.minor)) throw new Error(t("Identify.Notifications.SlotUnavailable"));
+              minorPayment(actor, item, declared) !== minor) throw changedMinor();
+          const outcome = typeof minor.payWithStatus === "function"
+            ? await minor.payWithStatus(actor, item, declared.minor)
+            : await minor.pay(actor, item, declared.minor) === true ? "paid" : "unavailable";
+          if (outcome === "cancelled") {
+            return answerRequest(message, { approved: false, reason: "cancelled" });
+          }
+          if (outcome === "changed") throw changedMinor();
+          if (outcome !== "paid") throw new Error(t("Identify.Notifications.SlotUnavailable"));
         } else {
           await consumeSpellPayment(actor, item, declared, review, "identify");
         }
@@ -120,9 +131,14 @@ async function handleSocket(message) {
     }
     await answerRequest(message, result);
   } catch (error) {
-    console.error(`${MODULE_ID} | Identify remote workflow failed`, error);
-    ui.notifications.error(error?.message || t("Identify.Notifications.GenericError"));
-    await answerRequest(message, null);
+    // Never send internal error text or GM review details over the socket.
+    const changed = error?.reason === "changed";
+    if (changed) ui.notifications.warn(t("Identify.Notifications.MinorChanged"));
+    else {
+      console.error(`${MODULE_ID} | Identify remote workflow failed`, error);
+      ui.notifications.error(error?.message || t("Identify.Notifications.GenericError"));
+    }
+    await answerRequest(message, { approved: false, reason: changed ? "changed" : "error" });
   }
 }
 
@@ -252,7 +268,17 @@ async function startIdentify(activity, minor = null) {
     if (!identifier) return;
     const result = await requestRemote("identify-gm-review", gm.id, { identifier });
     if (!result?.approved) {
-      ui.notifications.info(t("Identify.Notifications.CancelledByGM"));
+      // Local GM errors and request timeouts have already been shown once.
+      if (result?.reason === "timeout") return;
+      if (result?.reason === "changed" || result?.reason === "error") {
+        if (gm.id !== game.user.id) {
+          if (result.reason === "changed") ui.notifications.warn(t("Identify.Notifications.MinorChanged"));
+          else ui.notifications.error(t("Identify.Notifications.GenericError"));
+        }
+        return;
+      }
+      ui.notifications.info(t(gm.id === game.user.id
+        ? "Identify.Notifications.Cancelled" : "Identify.Notifications.CancelledByGM"));
       return;
     }
     ui.notifications.info(t("Identify.Notifications.Approved"));

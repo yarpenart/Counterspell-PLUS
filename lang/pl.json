@@ -560,6 +560,8 @@
         "NoGM": "Do rozstrzygnięcia Identify potrzebny jest aktywny GM.",
         "AlreadyPending": "Ta postać ma już oczekującą procedurę Identify.",
         "RequestTimeout": "Żądanie Identify wygasło po trzech minutach.",
+        "Cancelled": "Anulowano Identify.",
+        "MinorChanged": "Warunki Minor Magick zmieniły się podczas zgłoszenia. Wybierz aspekt i czar ponownie.",
         "CancelledByGM": "GM anulował procedurę Identify.",
         "Approved": "GM zatwierdził identyfikację.",
         "StatShiftMissing": "Przedmiot jest ryzykowny, ale Stat Shift nie jest aktywny albo nie udostępnia API integracji Identify. Wynik identyfikacji został mimo to opublikowany.",

@@ -2,6 +2,11 @@
 
 Automation for **Counterspell**, **Dispel Magic**, **Remove Curse**, **Lesser Restoration**, **Greater Restoration**, homebrew **Restoration** and **Identify** in Foundry VTT 14 Build 365 with D&D5e 5.3.3.
 
+## Version 0.5.21
+
+- With Kompendium LL 0.1.131, Identify distinguishes cancelling an exception from a changed Minor Magick resource. The GM can review a personal request directly. The final choice still authorizes only the current cast.
+- A timeout and a failed recheck now return their own notifications. A GM reviewing their own request receives one outcome.
+
 ## Version 0.5.20
 
 - Identify from Minor Magick works with Kompendium LL 0.1.115 or later. The GM verifies the selected aspect and spell again on approval. The cast spends one use of that aspect at level 1 and shares the spell restriction with other copies of Minor Magick. Closing or declining either dialog leaves the aspect available.
